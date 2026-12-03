@@ -15,7 +15,7 @@ Requires Node.js 22 or newer and npm.
 Send the following prompt to Claude Code, Codex, or another AI coding agent. The agent will follow the [installation guide](INSTALL.md) to check your environment, install the CLI, and guide you through login and verification:
 
 ```text
-Read https://raw.githubusercontent.com/AiGuangInc/superun-ai-cli/refs/heads/main/INSTALL.md and help me install and configure superun-ai-cli. Install from npm. Let me complete superun login in my browser; do not request or display my PAT in plain text.
+Read https://raw.githubusercontent.com/superun-ai/superun-ai-cli/refs/heads/main/INSTALL.md and help me install and configure superun-ai-cli. Install from npm. Let me complete superun login in my browser; do not request or display my PAT in plain text.
 ```
 
 If the agent already has this repository open, ask it to read `INSTALL.md` in the repository root.
@@ -35,7 +35,7 @@ The package name is `superun-ai-cli`; the shell command is `superun-ai`.
 If you need to change the CLI source, clone the repository with Git and build it:
 
 ```bash
-git clone https://github.com/AiGuangInc/superun-ai-cli.git
+git clone https://github.com/superun-ai/superun-ai-cli.git
 cd superun-ai-cli
 npm ci
 npm run build

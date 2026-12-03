@@ -40,7 +40,7 @@ jobs:
           if (lock.name !== pkg.name || lock.version !== pkg.version ||
               lock.packages[''].name !== pkg.name || lock.packages[''].version !== pkg.version)
             fail('package-lock.json must match package.json');
-          if (pkg.repository?.url !== 'git+https://github.com/AiGuangInc/superun-ai-cli.git')
+          if (pkg.repository?.url !== 'git+https://github.com/superun-ai/superun-ai-cli.git')
             fail('repository.url must match the canonical GitHub repository');
           if (process.env.EVENT_NAME !== 'pull_request') process.exit(0);
 

@@ -6,7 +6,7 @@
 
 - npm 包名：`superun-ai-cli`。
 - 命令名：`superun-ai`。
-- 官方仓库：<https://github.com/AiGuangInc/superun-ai-cli>。
+- 官方仓库：<https://github.com/superun-ai/superun-ai-cli>。
 - 默认服务：<https://superun.com>。不要擅自指定其他服务地址。
 
 ## 1. 检查环境
@@ -62,7 +62,7 @@ npm view superun-ai-cli name version dist-tags --registry=https://registry.npmjs
 新目录安装示例：
 
 ```bash
-git clone https://github.com/AiGuangInc/superun-ai-cli.git
+git clone https://github.com/superun-ai/superun-ai-cli.git
 cd superun-ai-cli
 npm ci
 npm run build

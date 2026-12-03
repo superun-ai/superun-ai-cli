@@ -17,7 +17,7 @@
 把下面这段话发给 Claude Code、Codex 或其他 AI 编码 Agent，它会根据[安装指南](INSTALL.md)检查环境、安装 CLI，并引导你完成登录与验证：
 
 ```text
-请阅读 https://raw.githubusercontent.com/AiGuangInc/superun-ai-cli/refs/heads/main/INSTALL.md，帮我安装并配置 superun-ai-cli。请通过 npm 安装，登录 superun 时让我在浏览器完成操作，不要索取或展示 PAT 明文。
+请阅读 https://raw.githubusercontent.com/superun-ai/superun-ai-cli/refs/heads/main/INSTALL.md，帮我安装并配置 superun-ai-cli。请通过 npm 安装，登录 superun 时让我在浏览器完成操作，不要索取或展示 PAT 明文。
 ```
 
 如果 Agent 已经打开本仓库，也可以直接让它阅读根目录的 `INSTALL.md`。
@@ -37,7 +37,7 @@ npm install -g superun-ai-cli --registry=https://registry.npmjs.org
 需要修改 CLI 源码时，可以使用 Git 克隆仓库并构建：
 
 ```bash
-git clone https://github.com/AiGuangInc/superun-ai-cli.git
+git clone https://github.com/superun-ai/superun-ai-cli.git
 cd superun-ai-cli
 npm ci
 npm run build
