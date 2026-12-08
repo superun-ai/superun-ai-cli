@@ -74,6 +74,8 @@ const INTERACTION_INSTRUCTIONS: Record<InteractionKind, string> = {
   PRD_CLARIFICATION: `${QUESTIONNAIRE_INSTRUCTION}；整组答齐提交后直接生成风格并默认等待风格预览页面供用户选择，不再额外询问是否生成`,
   ASK_USER_TOOL: `${QUESTIONNAIRE_INSTRUCTION}；提交后等待实际返回的问题或方案，不自动确认规划`,
   ASK_USER_MESSAGE: `${QUESTIONNAIRE_INSTRUCTION}；提交后等待实际返回的问题或方案，不自动确认规划`,
+  ASK_USER_FORM:
+    '在后台启动返回的 chat interaction form 命令；收到 stderr 的 local_form_ready 事件后，立即用 present_files 打开 data.url（无法打开时展示该本地链接），用一句话提示用户在右侧表单填写或扫码确认，不要画多余的字段表格，也不要在聊天中索要明文密码；继续等待原后台命令返回提交回执，收到后自动续等原任务',
   SECRET_INPUT: '请用户安全提供当前要求的密钥，不要回显密钥内容',
   PLUGIN_SECRET_INPUT:
     '先展示 details 中的权限清单和安全设置提示，再通过安全输入收集插件所需配置；不要在普通聊天中索取或回显密钥，不替用户完成外部授权。',
@@ -237,6 +239,23 @@ function nextActionsForState(
                     ...command,
                     'interaction',
                     'skip',
+                    '--',
+                    result.sessionId,
+                    interaction.interactionId,
+                  ],
+                };
+              }
+              if (interaction.kind === 'ASK_USER_FORM') {
+                return {
+                  action,
+                  instruction: INTERACTION_INSTRUCTIONS.ASK_USER_FORM,
+                  requiresUserInput: true,
+                  interactionId: interaction.interactionId,
+                  command: [
+                    ...command,
+                    'interaction',
+                    'form',
+                    '--no-wait',
                     '--',
                     result.sessionId,
                     interaction.interactionId,

@@ -200,5 +200,5 @@ export function nextActionPages(actions: import('../contracts/cli-output.js').Ne
       },
     ],
   };
-  return { ...questionPages(interaction, 3), kind: 'local-actions', actions: choices };
+  return { ...questionPages(interaction, 4), kind: 'local-actions', actions: choices };
 }

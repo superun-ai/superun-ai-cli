@@ -5,6 +5,7 @@ import type { ReplyContext, ReplyHandler } from './types.js';
 import { replyPrd } from './reply-prd.js';
 import { replyAsk } from './reply-ask.js';
 import { replyUniversalAsk } from './reply-universal-ask.js';
+import { replyUniversalForm } from './reply-universal-form.js';
 import { replySecret } from './reply-secret.js';
 import { replyPlugin } from './reply-plugin.js';
 import { replyDdl } from './reply-ddl.js';
@@ -20,6 +21,7 @@ const handlers: Record<InteractionKind, ReplyHandler> = {
   PRD_CLARIFICATION: replyPrd,
   ASK_USER_TOOL: replyAsk,
   ASK_USER_MESSAGE: replyUniversalAsk,
+  ASK_USER_FORM: replyUniversalForm,
   SECRET_INPUT: replySecret,
   PLUGIN_SECRET_INPUT: replySecret,
   PLUGIN_ACTION: replyPlugin,
@@ -37,6 +39,7 @@ export async function dispatchReply(context: ReplyContext): Promise<Record<strin
     PRD_CLARIFICATION: ['action', 'answers'],
     ASK_USER_TOOL: ['action', 'answers'],
     ASK_USER_MESSAGE: ['action', 'answers'],
+    ASK_USER_FORM: ['action', 'values'],
     SECRET_INPUT: ['action', 'values'],
     PLUGIN_SECRET_INPUT: ['action', 'values'],
     PLUGIN_ACTION: ['action', 'config'],

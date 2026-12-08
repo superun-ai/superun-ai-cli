@@ -135,7 +135,7 @@ export function prepareSiteCloneInput(content: string, selectedUrl?: string) {
             },
           ],
         },
-        3,
+        4,
       ),
     };
   if (invalidCandidates.length || /[a-z][a-z\d+.-]*:\/\//i.test(originalInput))
