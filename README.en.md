@@ -72,6 +72,9 @@ superun-ai
 │   ├── whoami                                                    # Show profile, personal credits and managed team balances
 │   ├── contacts                                                  # Show bound email and masked phone
 │   └── logout                                                    # Remove the locally saved PAT
+├── gift-card                                                     # 礼品卡
+│   ├── channel-issue                                             # 领取或查询渠道礼品卡
+│   └── redeem <code>                                             # 兑换礼品卡
 ├── workspace                                                     # Query workspaces
 │   └── list                                                      # List your workspaces and roles
 ├── session                                                       # Query projects and conversation binding

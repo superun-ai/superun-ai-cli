@@ -74,6 +74,9 @@ superun-ai
 │   ├── whoami                                                    # 查询当前用户、个人算力余额、本人管理的团队及其余额
 │   ├── contacts                                                  # 查询绑定邮箱与脱敏手机号
 │   └── logout                                                    # 清除本地 PAT
+├── gift-card                                                     # 礼品卡
+│   ├── channel-issue                                             # 领取或查询渠道礼品卡
+│   └── redeem <code>                                             # 兑换礼品卡
 ├── workspace                                                     # 查询工作空间
 │   └── list                                                      # 列出本人所属团队及角色
 ├── session                                                       # 查询项目与当前会话绑定

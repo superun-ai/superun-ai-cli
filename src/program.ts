@@ -1,4 +1,5 @@
 /** 命令树与公共选项。@author xiuyu.yi */
+import { registerGiftCard } from './commands/gift-card.js';
 import { registerWorkspace } from './commands/workspace.js';
 import { Command, Option } from 'commander';
 import { COMMAND_NAME, PACKAGE_VERSION } from './config/constants.js';
@@ -54,6 +55,7 @@ export function createProgram(
       (action.parent?.name() === 'clone' && action.name() === 'prepare');
     if (offline || action === program) return;
     if (
+      (action.parent?.name() === 'gift-card' && action.name() === 'channel-issue') ||
       action.parent?.name() === 'product' ||
       (action.parent?.name() === 'order' && ['create', 'status', 'wait'].includes(action.name()))
     ) {
@@ -64,6 +66,7 @@ export function createProgram(
     rememberExplicitSession(context, action);
   });
   registerAuth(program, context);
+  registerGiftCard(program, context);
   registerWorkspace(program, context);
   registerSession(program, context);
   registerProduct(program, context);
