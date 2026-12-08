@@ -183,6 +183,7 @@ superun-ai
 │   ├── agent-friendly <sessionId>                                # 准备 Agent 友好能力，选择技能或连接器接入方式
 │   ├── interaction                                               # 回答或跳过交互
 │   │   ├── pages <sessionId> <interactionId>                     # 生成完整问题分页及本页都不选控件
+│   │   ├── form <sessionId> <interactionId>                      # 启动本机一次性安全表单页供用户填写或扫码确认，提交后自动继续
 │   │   ├── reply <sessionId> <interactionId>                     # 提交回答
 │   │   └── skip <sessionId> <interactionId>                      # 跳过当前交互
 │   ├── plugin                                                    # 查询、启用和禁用插件

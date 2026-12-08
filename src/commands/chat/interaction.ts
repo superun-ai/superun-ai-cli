@@ -1,4 +1,7 @@
 import { questionPages } from '../../interactions/question-pages.js';
+import { collectInteractions } from '../../interactions/registry.js';
+import { projectText } from '../../conversation/text-projector.js';
+import { readFormSpec, runLocalFormSession } from '../../interactions/local-form-server.js';
 /** 提交当前交互的回答。@author xiuyu.yi */
 import type { Command } from 'commander';
 import type { CommandContext } from '../shared.js';
@@ -34,6 +37,63 @@ export function registerInteraction(chat: Command, context: CommandContext): voi
         sessionId,
         presentation: questionPages(current, command.opts<{ maxOptions: number }>().maxOptions),
       });
+    });
+  withWait(
+    interaction
+      .command('form <sessionId> <interactionId>')
+      .description('启动本机一次性安全表单页供用户填写或扫码确认，提交后自动继续'),
+    '表单提交受理后不继续等待后续创作',
+  )
+    .option('--form-timeout <seconds>', '等待用户提交本地表单的超时秒数', positive)
+    .option('--open', '同时使用系统默认浏览器打开本地表单页')
+    .action(async (sessionId: string, interactionId: string, _options: unknown, current: Command) => {
+      const options = object(current.opts());
+      const service = await runtime(context, current);
+      const view = await service.load(sessionId);
+      const binding = collectInteractions(view).find(
+        (item) => item.interaction.interactionId === interactionId,
+      );
+      if (!binding)
+        throw new CliError('STALE_INTERACTION', '交互已结束或被新问题替换，请重新查询当前状态', {
+          sessionId,
+        });
+      if (binding.interaction.kind !== 'ASK_USER_FORM')
+        throw new CliError('INVALID_ARGUMENT', '当前交互不是表单或确认卡片，请使用 reply 提交', {
+          sessionId,
+          interactionId,
+          kind: binding.interaction.kind,
+        });
+      const contextText = projectText([binding.round])
+        .messages.filter((message) => message.role === 'assistant')
+        .map((message) => message.text)
+        .join('\n\n');
+      const spec = readFormSpec(
+        sessionId,
+        interactionId,
+        object(binding.interaction.details),
+        contextText,
+        service.client.config.locale,
+      );
+      const formTimeout =
+        typeof options.formTimeout === 'number' && options.formTimeout > 0 ? options.formTimeout : 600;
+      const response = await runLocalFormSession({
+        spec,
+        output: context.output,
+        signal: context.signal,
+        timeoutSeconds: formTimeout,
+        openBrowser: options.open === true,
+        onSubmit: async (replyInput) =>
+          object(
+            await businessWrite(context, service, sessionId, () =>
+              service.reply(sessionId, interactionId, replyInput),
+            ),
+          ),
+      });
+      const result = await service.accepted(object(response), sessionId, options.wait !== false, {
+        ...waitOptions(current),
+        submittedInteractionId: interactionId,
+      });
+      context.output.write(result);
     });
   for (const action of ['reply', 'skip']) {
     const command = withWait(

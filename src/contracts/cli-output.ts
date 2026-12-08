@@ -16,6 +16,7 @@ export type InteractionKind =
   | 'PRD_CLARIFICATION'
   | 'ASK_USER_TOOL'
   | 'ASK_USER_MESSAGE'
+  | 'ASK_USER_FORM'
   | 'SECRET_INPUT'
   | 'PLUGIN_SECRET_INPUT'
   | 'PLUGIN_ACTION'
@@ -37,7 +38,7 @@ export type Question = {
   recommendedIndices?: Array<number>;
 };
 export type Interaction = {
-  /** 宿主可直接渲染的完整分页，默认每页最多三个选项，包含本页都不选。 */
+  /** 宿主可直接渲染的完整分页，默认每页最多四个选项，包含本页都不选。 */
   presentation?: ReturnType<typeof import('../interactions/question-pages.js').questionPages>;
   page?: { id: string; revision: string; index?: number; total?: number; title: string };
   supported?: boolean;

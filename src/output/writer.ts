@@ -192,7 +192,7 @@ export class OutputWriter {
             interactions: original.interactions.map((interaction) => ({
               ...interaction,
               ...(interaction.questions.length || interaction.kind === 'SELECT_FEATURES'
-                ? { presentation: questionPages(interaction, 3) }
+                ? { presentation: questionPages(interaction, 4) }
                 : {}),
             })),
           }

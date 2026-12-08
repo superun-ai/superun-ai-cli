@@ -160,8 +160,8 @@ export async function cloneState(service: CreationRuntime, sessionId: string, su
     (status === 8 || status === undefined || status === 0)
   ) {
     if (
-      collectInteractions(view).some(
-        ({ interaction }) => interaction.kind === 'ASK_USER_TOOL' || interaction.kind === 'ASK_USER_MESSAGE',
+      collectInteractions(view).some(({ interaction }) =>
+        ['ASK_USER_TOOL', 'ASK_USER_MESSAGE', 'ASK_USER_FORM', 'UNSUPPORTED'].includes(interaction.kind),
       )
     )
       progress.phase = 'NEEDS_INPUT';
