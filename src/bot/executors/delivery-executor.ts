@@ -233,10 +233,10 @@ export async function executeUsageQuery(
       conversationId: live.conversationId,
       conversationMode: mode,
       includeSnapshotMessages: false,
-      summary: `「${target.name}」当前尚未关联计费项目 sessionId，暂无算力流水记录`,
+      summary: `「${target.name}」当前暂无算力流水记录`,
       verification: {
         outcome: 'QUERY_RESULT',
-        evidence: { sessionId: null, currency: 'GLOW_TOKEN', bills: { items: [], hasNext: false } },
+        evidence: { currency: 'GLOW_TOKEN', bills: { items: [], hasNext: false } },
       },
     });
   }
@@ -247,6 +247,12 @@ export async function executeUsageQuery(
   });
   const billObj = object(bills);
   const items = Array.isArray(billObj.items) ? billObj.items : [];
+  const sanitizedItems = items.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const { relatedEntity: _relatedEntity, sessionId: _sessionId, ...rest } = item as Record<string, unknown>;
+    return rest;
+  });
+  const sanitizedBills = { ...billObj, items: sanitizedItems };
 
   return finalizeTargetReceipt(ctx, {
     flowId,
@@ -257,15 +263,14 @@ export async function executeUsageQuery(
     conversationId: live.conversationId,
     conversationMode: mode,
     includeSnapshotMessages: false,
-    summary: `已查询「${target.name}」算力流水（关联项目 ${target.sessionId}，本页 ${items.length} 条记录，单位 GLOW_TOKEN）`,
+    summary: `已查询「${target.name}」算力流水（本页 ${sanitizedItems.length} 条记录，单位 GLOW_TOKEN）`,
     verification: {
       outcome: 'QUERY_RESULT',
       evidence: {
-        sessionId: target.sessionId,
         workspaceId: target.workspaceId ?? null,
         currency: 'GLOW_TOKEN',
         queriedAt: new Date().toISOString(),
-        bills,
+        bills: sanitizedBills,
       },
     },
   });
