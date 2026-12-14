@@ -298,8 +298,8 @@ export async function executeCapabilityMenu(
     },
     {
       id: 'skill.inspect',
-      label: `查看或导入/导出自定义技能包（当前 ${(target.effectiveBot.config?.skills ?? []).length} 个）`,
-      description: '查看自定义技能列表与文件，或上传/导出多文件 .zip 技能包',
+      label: `查看已掌握的自定义技能（当前 ${(target.effectiveBot.config?.skills ?? []).length} 个）`,
+      description: '查看智能体已学会的自定义技能列表与说明（新技能直接通过对话调教让它学习）',
       category: 'capability',
       requiresUserDecision: true,
       inputSpec: { kind: 'none' },
@@ -312,14 +312,23 @@ export async function executeCapabilityMenu(
       requiresUserDecision: true,
       inputSpec: { kind: 'none' },
     },
-    {
-      id: 'target.open',
-      label: '返回主对话工作台',
-      description: '回到主界面继续对话或试聊',
-      category: 'primary',
-      requiresUserDecision: true,
-      inputSpec: { kind: 'none' },
-    },
+    mode === 'trial'
+      ? {
+          id: 'trial.send',
+          label: '继续对话',
+          description: '直接提下一个任务或追问',
+          category: 'primary',
+          requiresUserDecision: true,
+          inputSpec: { kind: 'text', prompt: '请输入要测试或处理的真实任务', allowFiles: true },
+        }
+      : {
+          id: 'setup.send',
+          label: '继续对话设置',
+          description: '直接对话告诉我怎么修改智能体的职责与规则',
+          category: 'primary',
+          requiresUserDecision: true,
+          inputSpec: { kind: 'text', prompt: '请告诉我你想怎么修改智能体的职责或规则', allowFiles: true },
+        },
   );
 
   return finalizeTargetReceipt(ctx, {
@@ -1616,11 +1625,21 @@ export async function executeKbUploadAndBind(
     }
   }
 
-  const targetDirPath = text(params.targetPath)?.trim();
+  const rawTargetPath = text(params.targetPath)?.trim();
+  const resolveEntryPath = (localPath: string): string => {
+    const name = basename(localPath);
+    if (!rawTargetPath) return name;
+    const stripped = rawTargetPath.replace(/^\/+|\/+$/g, '');
+    if (!stripped) return name;
+    if (rawTargetPath.endsWith('/') || uniquePaths.length > 1) {
+      return `${stripped}/${name}`;
+    }
+    return stripped;
+  };
   const fileSpecs = await Promise.all(
     uniquePaths.map(async (localPath) => {
       const sha256 = await sha256File(localPath);
-      const entryPath = uniquePaths.length === 1 && targetDirPath ? targetDirPath : `/${basename(localPath)}`;
+      const entryPath = resolveEntryPath(localPath);
       return {
         localPath,
         sha256,
@@ -1708,7 +1727,7 @@ export async function executeKbUploadAndBind(
             files: uniquePaths,
             params: {
               ...(text(params.libraryName) ? { libraryName: text(params.libraryName) } : {}),
-              ...(text(params.targetPath) ? { targetPath: text(params.targetPath) } : {}),
+              ...(rawTargetPath ? { targetPath: rawTargetPath } : {}),
             },
           },
           inputSpec: {
@@ -1776,7 +1795,7 @@ export async function executeKbUploadAndBind(
     const boundEntry = await ctx.gateway.uploadKnowledgeFile(
       libraryId,
       spec.localPath,
-      uniquePaths.length === 1 ? targetDirPath : undefined,
+      spec.entryPath,
     );
     uploadedEntries.push(boundEntry);
     alreadyBoundFiles.add(spec.progressKey);
@@ -1952,7 +1971,7 @@ export async function executeKbListOrUnbind(
   const boundIds = extractBoundLibraryIds(beforeTarget.effectiveBot.config);
   const detailEntries: Record<string, unknown[]> = {};
   for (const id of boundIds.slice(0, 5)) {
-    detailEntries[id] = await ctx.gateway.listKnowledgeEntries(id, '/').catch(() => []);
+    detailEntries[id] = await ctx.gateway.listKnowledgeEntries(id, '').catch(() => []);
   }
 
   const libNames = new Map(
@@ -3049,8 +3068,8 @@ export async function executeSkillOrMemoryOrDesktopOrFiles(
         '上传多文件自定义技能包需提供 key、name 与 .zip 本地文件路径（或按 "技能key | 技能名称 | /path/to/skill.zip" 输入）',
       );
     }
-    if (!/^[A-Za-z0-9._-]{1,80}$/.test(key)) {
-      throw new CliError('INVALID_ARGUMENT', '技能标识 key 仅允许包含 1-80 位字母、数字、点、下划线或连字符');
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) {
+      throw new CliError('INVALID_ARGUMENT', '技能标识 key 仅允许包含 1-64 位字母、数字、下划线或连字符（不含点号）');
     }
     const saved = await ctx.gateway.uploadSkillPackage(bot.botId, {
       key,
