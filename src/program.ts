@@ -17,6 +17,7 @@ import { registerMarket } from './commands/market/index.js';
 import { registerPpt } from './commands/ppt/index.js';
 import { registerClone } from './commands/clone.js';
 import { registerAgent } from './commands/agent/index.js';
+import { registerFactory } from './commands/factory/index.js';
 import { registerApp } from './commands/app/index.js';
 import { registerFreeQuota } from './commands/free-quota.js';
 import { registerChat } from './commands/chat/index.js';
@@ -77,6 +78,7 @@ export function createProgram(
   registerPpt(program, context);
   registerClone(program, context);
   registerAgent(program, context);
+  registerFactory(program, context);
   registerApp(program, context);
   registerFreeQuota(program, context);
   registerChat(program, context);

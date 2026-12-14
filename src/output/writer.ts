@@ -72,6 +72,50 @@ export class OutputWriter {
     );
   }
 
+  botProgress(data: {
+    targetId: string;
+    conversationId?: string;
+    mode: string;
+    sessionStatus: string;
+    subagentStatus: string;
+    backgroundTaskRunning: boolean;
+    messages: Array<{ id: string; role: string; text: string }>;
+    toolActivities?: string[];
+  }): void {
+    if (this.written || this.disposed) return;
+    const fresh = data.messages.filter((m) => {
+      if (m.role !== 'assistant' || !m.text.trim()) return false;
+      const key = `bot:${data.targetId}:${m.id}`;
+      if (this.shownMessages.get(key) === m.text) return false;
+      this.shownMessages.set(key, m.text);
+      return true;
+    });
+    const toolKey = `bot-tools:${data.targetId}:${data.conversationId ?? ''}`;
+    const toolJoined = (data.toolActivities ?? []).join(' | ');
+    const freshTools =
+      toolJoined && this.shownMessages.get(toolKey) !== toolJoined ? data.toolActivities : undefined;
+    if (toolJoined) this.shownMessages.set(toolKey, toolJoined);
+    const bgKey = `bot-bg:${data.targetId}:${data.conversationId ?? ''}`;
+    const bgFlag = data.backgroundTaskRunning ? 'running' : 'idle';
+    const bgChanged = data.backgroundTaskRunning && this.shownMessages.get(bgKey) !== bgFlag;
+    this.shownMessages.set(bgKey, bgFlag);
+    if (!fresh.length && !freshTools?.length && !bgChanged) return;
+    this.stderr(
+      this.serialize({
+        schemaVersion: SCHEMA_VERSION,
+        event: 'bot_conversation_progress',
+        data: {
+          ...data,
+          messages: fresh,
+          ...(freshTools?.length ? { toolActivities: freshTools } : {}),
+          ...(data.backgroundTaskRunning ? { hint: '有个事正在后台处理，你可以继续说' } : {}),
+        },
+        instruction:
+          '原样展示 data.messages 中新收到的智能体过程回复及 toolActivities 工具进度；若 backgroundTaskRunning 为 true 表示后台子任务仍在处理。当前命令正在自动重连续等直至整轮彻底完成或出现提问卡，请继续等待当前进程结束，不要重复提交相同消息。',
+      }) + '\n',
+    );
+  }
+
   reminder(data: TaskReminderMessage): void {
     if (this.written || this.disposed) return;
     this.stderr(
@@ -95,7 +139,9 @@ export class OutputWriter {
   }
 
   redact(text: string): string {
-    let safe = text.replace(/sup_pat_[A-Za-z0-9_-]+/g, '[已隐藏]');
+    let safe = text
+      .replace(/sup_pat_[A-Za-z0-9_-]+/g, '[已隐藏]')
+      .replace(/bot_ik_[A-Za-z0-9_-]+/g, '[已隐藏]');
     for (const secret of this.secrets) safe = safe.split(secret).join('[已隐藏]');
     return safe;
   }

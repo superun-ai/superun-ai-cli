@@ -46,8 +46,14 @@ export async function runCli(argv: Array<string>, options: RunnerOptions = {}): 
     // 认证完成后，仅为持续等待的业务命令启用旁路提醒；不改动各命令的执行逻辑。
     program.hook('preAction', (_root, command) => {
       const commandOptions = command.opts();
-      if (!(commandOptions.wait === true || (command.name() === 'wait' && command.parent?.name() === 'chat')))
-        return;
+      const isChatWait =
+        commandOptions.wait === true || (command.name() === 'wait' && command.parent?.name() === 'chat');
+      const isFactoryStructuredWait =
+        (command.name() === 'step' && command.parent?.name() === 'factory') ||
+        ((command.name() === 'create' || command.name() === 'members') &&
+          (command.parent?.name() === 'bot' || command.parent?.name() === 'group') &&
+          command.parent?.parent?.name() === 'factory');
+      if (!(isChatWait || isFactoryStructuredWait)) return;
       // 等待用户从标准输入提供需求或回答时不计时，也不额外读取输入流。
       if (commandOptions.input === '-' && !process.stdin.readableEnded) {
         afterInput = () => output.startTaskReminder();
