@@ -124,6 +124,15 @@ superun-ai
 │   │   └── refine <sessionId> <interactionId>                    # Save answers and continue clarification without generating designs
 │   ├── create <sessionId>                                        # Submit the official creation entry, then inspect its wizard with chat state
 │   └── get <sessionId> <agentId>                                 # Verify an existing agent in the specified project without creating a runtime session
+├── factory [targetId]                                            # Agent Factory: train single agents and multi-agent commander teams, configure capabilities, verify via trial chat, and publish templates
+│   ├── step                                                      # Execute one structured Agent Factory action and return a standard flow receipt
+│   ├── bot                                                       # Create a single agent and trigger its opening setup question
+│   │   └── create                                                # Create a single agent and wait for the opening greeting and question card
+│   ├── group                                                     # Assemble a multi-agent commander team or update team members
+│   │   ├── create                                                # Create a multi-agent commander team and wait for the division-of-labor opening card
+│   │   └── members <groupId>                                     # Add, remove, or replace commander team members and trigger roster review
+│   ├── list                                                      # List single agents and commander teams under the current account
+│   └── publish-template <targetId>                               # Export or update a single agent or commander team as a public or private template
 ├── app                                                           # App 专属咨询、适配、配置、云打包与安装交付
 │   ├── status <sessionId>                                        # 只读查询本平台 App 准备状态和后续动作
 │   ├── prepare <sessionId>                                       # 汇总上线、应用、账号、签名和设备的真实缺项

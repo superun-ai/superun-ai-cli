@@ -123,6 +123,7 @@ export function rememberExplicitSession(context: CommandContext, command: Comman
   if (path.join(' ') === 'agent-friendly' && (options.status || options.method || options.messageId)) return;
   if (
     parent?.name() !== 'chat' ||
+    parent.parent?.parent != null ||
     !projectOperations.has(path.join(' ')) ||
     typeof sessionId !== 'string' ||
     context.selectedSessionId === sessionId ||

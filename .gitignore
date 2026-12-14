@@ -6,4 +6,5 @@ dist/
 credentials.json
 .DS_Store
 .idea/
+.openidea/
 pnpm-lock.yaml

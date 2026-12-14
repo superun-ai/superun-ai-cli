@@ -2,7 +2,7 @@
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-export function stateDirectory(kind?: 'interactions'): string {
+export function stateDirectory(kind?: 'interactions' | 'factory'): string {
   const configured = process.platform === 'win32' ? process.env.LOCALAPPDATA : process.env.XDG_STATE_HOME;
   const base =
     configured && isAbsolute(configured)
