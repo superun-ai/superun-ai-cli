@@ -314,12 +314,8 @@ export function buildStageActions(options: {
   }
 
   // 5. COMPLETED —— 在对话中使用（TRIAL）：严格收敛为 3 项主干出口
-  const hasLinkedTemplate = Boolean(digest.slots.distribution.linkedTemplate?.templateId);
-  const publishLabel = hasLinkedTemplate ? '更新已发布模板' : '发布为模板';
-  const publishDesc =
-    target.kind === 'group'
-      ? '将整支指挥官小队发布为公开市场模板或仅自己可见的私有模板'
-      : '将当前配置发布为公开市场模板或仅自己可见的私有模板';
+  const publishLabel = '发布为模板';
+  const publishDesc = '将当前配置发布为公开市场模板或仅自己可见的私有模板';
 
   if (mode === 'trial') {
     return [
