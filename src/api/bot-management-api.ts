@@ -775,8 +775,10 @@ export class BotManagementApi {
 
   async pageUsageBills(
     sessionId: string,
-    options: { workspaceId?: string | number | null; scrollId?: string } = {},
+    options: { workspaceId?: string | number | null; scrollId?: string; size?: number } = {},
   ): Promise<unknown> {
+    const rawSize = options.size ?? 20;
+    const size = Number.isInteger(rawSize) ? Math.min(100, Math.max(1, rawSize)) : 20;
     return this.client.call(`${BILL_PREFIX}/pageBill`, {
       currency: 'GLOW_TOKEN',
       sessionId,
@@ -784,6 +786,7 @@ export class BotManagementApi {
         ? { workspaceId: options.workspaceId }
         : {}),
       scrollQuery: {
+        size,
         ...(options.scrollId ? { scrollId: options.scrollId } : {}),
       },
     });

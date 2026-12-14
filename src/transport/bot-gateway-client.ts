@@ -1557,12 +1557,15 @@ export class BotGatewayClient {
     );
   }
 
-  async listKnowledgeEntries(libraryId: string, path = '/', commitId?: string): Promise<unknown[]> {
-    const params = new URLSearchParams({ path });
+  async listKnowledgeEntries(libraryId: string, path = '', commitId?: string): Promise<unknown[]> {
+    const normalizedPath = path.trim().replace(/^\/+|\/+$/g, '');
+    const params = new URLSearchParams();
+    if (normalizedPath) params.set('path', normalizedPath);
     if (commitId) params.set('commit_id', commitId);
+    const qs = params.toString();
     const res = await this.requestJson<{ data?: unknown[] }>(
       '/knowledge-libraries',
-      `/${encodeURIComponent(libraryId)}/entries?${params.toString()}`,
+      `/${encodeURIComponent(libraryId)}/entries${qs ? `?${qs}` : ''}`,
     );
     return Array.isArray(res?.data) ? res.data : [];
   }
@@ -1762,7 +1765,12 @@ export class BotGatewayClient {
 
   async uploadKnowledgeFile(libraryId: string, localPath: string, targetPath?: string) {
     const filename = basename(localPath);
-    const entryPath = targetPath ?? `/${filename}`;
+    const trimmedTarget = targetPath?.trim();
+    const entryPath = trimmedTarget
+      ? trimmedTarget.endsWith('/')
+        ? `${trimmedTarget.replace(/^\/+|\/+$/g, '')}/${filename}`.replace(/^\/+/, '')
+        : trimmedTarget.replace(/^\/+|\/+$/g, '') || filename
+      : filename;
     let uploaded;
     try {
       uploaded = await this.uploadFileToOss(localPath, { libraryId });

@@ -321,7 +321,7 @@ export function buildStageActions(options: {
     return [
       {
         id: 'trial.send',
-        label: '继续对话',
+        label: '继续对话（发下一个任务）',
         description: '直接提下一个任务或追问',
         category: 'primary',
         requiresUserDecision: true,
@@ -351,7 +351,10 @@ export function buildStageActions(options: {
     .map((p) => p.label)
     .slice(0, 3)
     .join('/');
-  const capabilityLabel = '配置能力与资料';
+  const capabilityLabel =
+    target.kind === 'group'
+      ? '配置能力与资料（成员/知识库/插件/定时任务）'
+      : '配置能力与资料（知识库/插件/定时任务）';
   const capabilityDesc = unenabledNames
     ? `查看当前配置、上传知识库、开启 ${unenabledNames} 等内置能力、定时任务、记忆、云电脑或查用量${target.kind === 'group' ? '，及增删小队成员' : ''}`
     : `查看当前配置、管理知识库文档、内置能力、定时任务、记忆、云电脑与用量${target.kind === 'group' ? '，及增删小队成员' : ''}`;
@@ -360,7 +363,7 @@ export function buildStageActions(options: {
     return [
       {
         id: 'setup.send',
-        label: '继续设置',
+        label: '继续对话设置（改职责与规则）',
         description: '继续通过对话补充工作职责、规则或让它学习新技能',
         category: 'primary',
         requiresUserDecision: true,
@@ -376,7 +379,7 @@ export function buildStageActions(options: {
       },
       {
         id: 'trial.start',
-        label: '在对话中使用',
+        label: '在对话中使用（直接派活）',
         description: '提前切到独立对话试聊体验，不会改动当前设定',
         category: 'primary',
         requiresUserDecision: true,
@@ -388,7 +391,7 @@ export function buildStageActions(options: {
   return [
     {
       id: 'setup.send',
-      label: '继续设置',
+      label: '继续对话设置（改职责与规则）',
       description: '继续通过对话调整规则、补充细节或让它学习新技能',
       category: 'primary',
       requiresUserDecision: true,
@@ -396,7 +399,7 @@ export function buildStageActions(options: {
     },
     {
       id: 'trial.start',
-      label: '在对话中使用',
+      label: '在对话中使用（直接派活）',
       description: '切到真实使用者视角直接派活测试与使用，不会改动当前设定',
       category: 'primary',
       requiresUserDecision: true,
