@@ -8,7 +8,7 @@ import type { CreationRuntime } from '../../runtime.js';
 import { AutoModeApi, managedEntryNotice } from '../../api/auto-mode-api.js';
 import type { AutoModeStatus } from '../../api/auto-mode-api.js';
 import { COMMAND_NAME } from '../../config/constants.js';
-import { getSuperunHostingDomain } from '../../config/runtime-config.js';
+import { buildProjectUrl, getSuperunHostingDomain } from '../../config/runtime-config.js';
 import { object, text, enabled } from '../../contracts/value.js';
 import { projectText } from '../../conversation/text-projector.js';
 import { currentRound, roundMessage } from '../../conversation/round-selector.js';
@@ -26,7 +26,7 @@ function tokenAmount(value: string) {
   return Number(value);
 }
 function projectUrl(service: CreationRuntime, sessionId: string) {
-  return new URL(`/web/project/${encodeURIComponent(sessionId)}`, service.client.config.endpoint).href;
+  return buildProjectUrl(service.client.config.endpoint, sessionId);
 }
 function commandFor(service: CreationRuntime, operation: string, sessionId: string, options: string[] = []) {
   return [

@@ -17,6 +17,7 @@ import { parseCloneCursor, waitForClone } from '../conversation/site-clone-waite
 import type { SiteCloneQuotaEstimate } from '../contracts/cli-output.js';
 import { SITE_CLONE_WEEKLY_QUOTA_KEY } from '../config/constants.js';
 import { requestChannel } from '../config/request-channel.js';
+import { buildProjectUrl } from '../config/runtime-config.js';
 
 const CLONE_NOTICE = '网站搬家已经开始，在后台运行：先读网站，读完自动生成第一版页面，整个过程比较久。';
 const CLONE_INSTRUCTION =
@@ -92,15 +93,13 @@ export function registerClone(program: Command, context: CommandContext): void {
         throw new CliError('OUTCOME_UNKNOWN', '搬家请求已返回，但缺少项目 ID；请先查询项目列表，勿重复创建', {
           retryable: false,
         });
-      const projectUrl = new URL(
-        `/web/project/${encodeURIComponent(sessionId)}`,
-        service.client.config.endpoint,
-      ).href;
+      const projectUrl = buildProjectUrl(service.client.config.endpoint, sessionId);
       // 创建已受理。查询失败保留项目 ID，后续 wait 会重新读取服务端资格。
       const sessionExtra = await service.query.extra(sessionId, 2_000).catch(() => ({}));
       context.output.write({
         state: 'ACCEPTED',
         sessionId,
+        projectUrl,
         messageId: text(response.messageId),
         replyMessageId: text(response.replyMessageId),
         cloneNotice: CLONE_NOTICE,

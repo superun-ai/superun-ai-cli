@@ -224,6 +224,7 @@ export type CreationResult = {
   siteCloneEditing?: boolean;
   state: CreationState;
   sessionId: string;
+  projectUrl?: string;
   messageId?: string;
   replyMessageId?: string;
   topic?: string;
