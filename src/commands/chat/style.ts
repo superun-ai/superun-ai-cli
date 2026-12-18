@@ -62,6 +62,7 @@ export function registerStyle(chat: Command, context: CommandContext): void {
         state: result.state,
         styleGeneration: result.styleGeneration,
         sessionId,
+        projectUrl: result.projectUrl,
         choices,
         taskProgress,
         cursor: result.cursor,

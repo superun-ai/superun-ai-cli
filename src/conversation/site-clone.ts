@@ -12,6 +12,7 @@ import { pendingAutomaticTools } from '../auto-tools/registry.js';
 import { rechargeAction, retryableMainMessage } from './insufficient-credits.js';
 import { collectInteractions } from '../interactions/registry.js';
 import { projectText } from './text-projector.js';
+import { buildProjectUrl } from '../config/runtime-config.js';
 
 const projectsSchema = z.array(
   z.object({
@@ -76,8 +77,7 @@ export async function cloneState(service: CreationRuntime, sessionId: string, su
   if (String(view.extra.siteClone) !== '1')
     throw new CliError('INVALID_ARGUMENT', '该项目不是网站搬家项目', { sessionId });
 
-  const projectUrl = new URL(`/web/project/${encodeURIComponent(sessionId)}`, service.client.config.endpoint)
-    .href;
+  const projectUrl = buildProjectUrl(service.client.config.endpoint, sessionId);
   const startedAt = project?.createdAt;
   const round = currentRound(view);
   const message = roundMessage(view, round);
@@ -194,6 +194,7 @@ export async function cloneResult(
   const round = currentRound(view);
   const base: CreationResult = {
     sessionId,
+    projectUrl: progress.projectUrl,
     state: 'RUNNING',
     messageId: head.headMessageId ?? undefined,
     replyMessageId: head.headReplyMessageId ?? undefined,

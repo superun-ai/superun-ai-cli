@@ -10,6 +10,7 @@ import { cloneResult, cloneState } from './site-clone.js';
 import type { CloneObservation } from './site-clone.js';
 import { currentRound, roundContainingMessage } from './round-selector.js';
 import { applySnapshot } from './session-waiter.js';
+import { buildProjectUrl } from '../config/runtime-config.js';
 
 const cursorSchema = z.object({
   version: z.literal(1),
@@ -54,8 +55,7 @@ export async function waitForClone(
   const deadline = options.timeout === undefined ? Infinity : Date.now() + options.timeout * 1000;
   let observation = initial;
   const { endpoint } = service.client.config;
-  const projectId = encodeURIComponent(sessionId);
-  const projectUrl = new URL(`/web/project/${projectId}`, endpoint).href;
+  const projectUrl = buildProjectUrl(endpoint, sessionId);
   try {
     let cursor = options.cursor;
     const requiredMessageId = options.messageId ?? cursor?.requiredMessageId;

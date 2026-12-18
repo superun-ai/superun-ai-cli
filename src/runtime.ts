@@ -16,7 +16,7 @@ import type { NodeRound, SessionView } from './contracts/node-wire.js';
 import type { CreationResult, Choice } from './contracts/cli-output.js';
 import type { InputAttachment } from './api/upload-api.js';
 import { enabled, object, text } from './contracts/value.js';
-import { getSuperunHostingDomain } from './config/runtime-config.js';
+import { buildProjectUrl, getSuperunHostingDomain } from './config/runtime-config.js';
 import type { JsonObject } from './contracts/value.js';
 import { InteractionDraftStore } from './interactions/draft-store.js';
 import { wizardQuestion } from './interactions/managed-agent-model.js';
@@ -163,7 +163,10 @@ export class CreationRuntime {
     styleTarget?: StyleWaitTarget,
     reviewId?: string,
   ): Promise<CreationResult> {
-    const result = await this.inspectResult(view, styleTarget, reviewId);
+    const result = {
+      ...(await this.inspectResult(view, styleTarget, reviewId)),
+      projectUrl: buildProjectUrl(this.client.config.endpoint, view.session.sessionId),
+    };
     // 沿用初始演示与规划的静默衔接，不额外暴露内部执行过程。
     if (result.stylePlanning && (!result.interactions.length || pendingStylePlanApproval(result)))
       return result;
@@ -326,10 +329,7 @@ export class CreationRuntime {
     if (siteCloneEditing || (siteClone && started)) {
       result.siteClone = {
         phase: siteCloneEditing ? 'EDITING' : 'DEVELOPING',
-        projectUrl: new URL(
-          `/web/project/${encodeURIComponent(result.sessionId)}`,
-          this.client.config.endpoint,
-        ).href,
+        projectUrl: buildProjectUrl(this.client.config.endpoint, result.sessionId),
       };
     }
     const planApproved = enabled(roundExtra.architecturePlanApproved);
@@ -634,6 +634,7 @@ export class CreationRuntime {
       : visible;
     const completed = {
       ...output,
+      projectUrl: buildProjectUrl(this.client.config.endpoint, visible.sessionId),
       ...(hasCompletedCreationResult(visible) && !visible.securityReview
         ? { toolUsage: this.taskProgress.completionSummary(visible.sessionId, visible.messageId) }
         : {}),

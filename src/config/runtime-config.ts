@@ -20,6 +20,11 @@ export function getSuperunHostingDomain(endpoint: string): string {
   return china ? 'superun.yun' : 'superun.app';
 }
 
+/** 与 Glow 项目路由一致，按当前连接环境生成项目工作台地址。 */
+export function buildProjectUrl(endpoint: string, sessionId: string): string {
+  return new URL(`/web/project/${encodeURIComponent(sessionId)}`, endpoint).href;
+}
+
 export function runtimeConfig(options: { endpoint?: string; locale?: string }): RuntimeConfig {
   const endpoint = options.endpoint ?? process.env.SUPERUN_ENDPOINT ?? DEFAULT_ENDPOINT;
   let url: URL;
