@@ -20,6 +20,13 @@ export function getSuperunHostingDomain(endpoint: string): string {
   return china ? 'superun.yun' : 'superun.app';
 }
 
+/** 按发布目标区域选择正式托管域名，未明确时回退当前站点域。 */
+export function getHostingDomainByRegion(endpoint: string, targetRegion?: string | null): string {
+  if (targetRegion === 'CN') return 'superun.yun';
+  if (targetRegion === 'INTL') return 'superun.app';
+  return getSuperunHostingDomain(endpoint);
+}
+
 /** 与 Glow 项目路由一致，按当前连接环境生成项目工作台地址。 */
 export function buildProjectUrl(endpoint: string, sessionId: string): string {
   return new URL(`/web/project/${encodeURIComponent(sessionId)}`, endpoint).href;

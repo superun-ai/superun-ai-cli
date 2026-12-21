@@ -187,7 +187,7 @@ superun-ai
 │   ├── demo <sessionId>                                          # View the demo and record it as viewed
 │   ├── develop <sessionId>                                       # Keep the demo and plan development
 │   ├── security <sessionId>                                      # Scan security, apply necessary fixes, and generate an audit report
-│   ├── agent-friendly <sessionId>                                # Prepare agent-friendly access and choose Skill or connector instructions
+│   ├── agent-friendly <sessionId>                                # Prepare or update agent-friendly access with live/demo environment checks
 │   ├── interaction                                               # Answer or skip interactions
 │   │   ├── pages <sessionId> <interactionId>                     # 生成完整问题分页及本页都不选控件
 │   │   ├── form <sessionId> <interactionId>                      # 启动本机一次性安全表单页供用户填写或扫码确认，提交后自动继续

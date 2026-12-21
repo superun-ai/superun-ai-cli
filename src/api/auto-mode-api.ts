@@ -15,6 +15,7 @@ const statusSchema = z.object({
   billingMode: z.enum(['FREE_TRIAL', 'NORMAL']).nullish(),
   billingPending: z.boolean().nullish(),
   pauseReason: z.string().nullish(),
+  agentFriendlyRound: z.string().min(1).nullish(),
   startedAt: amount,
   completedAt: amount,
   expiresAt: amount,
@@ -25,6 +26,16 @@ const statusSchema = z.object({
   purchaseTokenAmount: amount,
   workSummary: z.object({ toolCallCount: amount, durationMs: amount, subTaskCount: amount }).nullish(),
 });
+const agentFriendlyMaterialSchema = z.object({
+  guide: z.string(),
+  manifest: z.string().nullish(),
+  content: z.string().nullish(),
+  projectMode: z.enum(['static_only', 'hybrid']).nullish(),
+  appName: z.string().nullish(),
+  supabaseUrl: z.string().nullish(),
+  anonKey: z.string().nullish(),
+});
+export type ManagedAgentFriendlyMaterial = z.infer<typeof agentFriendlyMaterialSchema>;
 export type AutoModeStatus = z.infer<typeof statusSchema> & {
   runId?: string | null;
   entered: boolean;
@@ -46,12 +57,12 @@ export class AutoModeApi {
   constructor(readonly client: ApiClient) {
     this.query = new AgentQueryApi(client);
   }
-  private async get(path: string, sessionId: string) {
+  private async get(path: string, sessionId: string, timeoutMs?: number) {
     return (
       await this.client.request(
         `/web-api/auto-mode/${path}?${new URLSearchParams({ sessionId })}`,
         undefined,
-        { method: 'GET' },
+        { method: 'GET', ...(timeoutMs !== undefined ? { timeoutMs, retryRead: false } : {}) },
       )
     ).data;
   }
@@ -67,8 +78,15 @@ export class AutoModeApi {
       .catch(() => ({}));
     return { agentRuntime: object(config).agentRuntime === 'shire' ? 'shire' : 'glow' };
   }
-  async status(sessionId: string): Promise<AutoModeStatus> {
-    const [raw, extra] = await Promise.all([this.get('status', sessionId), this.query.extra(sessionId)]);
+  async status(
+    sessionId: string,
+    existingExtra?: Record<string, unknown>,
+    options: { timeoutMs?: number } = {},
+  ): Promise<AutoModeStatus> {
+    const [raw, extra] = await Promise.all([
+      this.get('status', sessionId, options.timeoutMs),
+      existingExtra ? Promise.resolve(existingExtra) : this.query.extra(sessionId),
+    ]);
     const state = parseWire(statusSchema, raw);
     const savedRun = text(extra.autoModeRunId);
     if (state.runId && savedRun && state.runId !== savedRun)
@@ -96,6 +114,63 @@ export class AutoModeApi {
         !exited &&
         !!runId,
     };
+  }
+  /** 静默探测全托管状态：明确非托管项目零额外请求；中断异常绝不吞掉。 */
+  async tryStatus(
+    sessionId: string,
+    existingExtra?: Record<string, unknown>,
+    options: { timeoutMs?: number } = {},
+  ): Promise<AutoModeStatus | undefined> {
+    if (
+      existingExtra &&
+      (existingExtra.autoMode == null || existingExtra.autoMode === 0 || existingExtra.autoMode === '0') &&
+      !enabled(existingExtra.autoModeEntered) &&
+      !enabled(existingExtra.autoModeExited) &&
+      !text(existingExtra.autoModeRunId)
+    ) {
+      return undefined;
+    }
+    try {
+      return await this.status(sessionId, existingExtra, options);
+    } catch (error) {
+      if (error instanceof CliError && error.code === 'INTERRUPTED') throw error;
+      if (error instanceof CliError && error.code === 'INVALID_ARGUMENT') return undefined;
+      return undefined;
+    }
+  }
+  /** 读取全托管某次运行验收留存的 Agent 友好资料；无留存资料时返回 null；中断异常直接透传。 */
+  async agentFriendlyMaterial(
+    sessionId: string,
+    runId: string,
+    options: { timeoutMs?: number } = {},
+  ): Promise<ManagedAgentFriendlyMaterial | null> {
+    const raw = (
+      await this.client.request(
+        `/web-api/auto-mode/agent-friendly-material?${new URLSearchParams({ sessionId, runId })}`,
+        undefined,
+        {
+          method: 'GET',
+          ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs, retryRead: false } : {}),
+        },
+      )
+    ).data;
+    if (raw == null) return null;
+    const parsed = agentFriendlyMaterialSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+  /** 读取全托管自动发布回执地址，仅用于未解锁完成态辅助核对发布日志，仅接受 HTTPS。 */
+  async publishedPreview(sessionId: string, options: { timeoutMs?: number } = {}): Promise<string> {
+    try {
+      const raw = object(await this.get('published-preview', sessionId, options.timeoutMs));
+      const websiteUrl = text(raw.websiteUrl);
+      if (!websiteUrl) return '';
+      const url = new URL(websiteUrl);
+      if (url.protocol !== 'https:' || url.username || url.password) return '';
+      return url.toString();
+    } catch (error) {
+      if (error instanceof CliError && error.code === 'INTERRUPTED') throw error;
+      return '';
+    }
   }
   assertRun(state: AutoModeStatus, runId: string) {
     if (!runId || state.runId !== runId)

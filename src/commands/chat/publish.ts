@@ -114,7 +114,7 @@ function publishActions(
     return [
       {
         action: 'AGENT_FRIENDLY',
-        instruction: `保留当前发布结果和正式访问入口，随后展示“- **Agent 友好**：${AGENT_FRIENDLY_DESCRIPTION}”。与继续创作并列，${USER_CHOICE_INSTRUCTION} 只在用户选择 Agent 友好后执行；已开启则选择接入方式，未开启则通过同源技能 chat 准备能力。不要自动生成、安装或新建会话。`,
+        instruction: `保留当前发布结果和正式访问入口，随后展示“- **Agent 友好**：${AGENT_FRIENDLY_DESCRIPTION}”。与继续创作并列，${USER_CHOICE_INSTRUCTION} 只在用户选择 Agent 友好后执行；已开启则按当前发布状态获取接入指令，未开启则通过同源技能 chat 准备能力。不要自动生成、安装或新建会话。`,
         requiresUserInput: true,
         command: [...command.slice(0, -1), 'agent-friendly', '--', sessionId],
       },

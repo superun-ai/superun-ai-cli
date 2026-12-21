@@ -189,7 +189,7 @@ superun-ai
 │   ├── demo <sessionId>                                          # 查看演示快照并记录已查看状态
 │   ├── develop <sessionId>                                       # 保留演示，进入研发并生成规划
 │   ├── security <sessionId>                                      # 安全扫描，自动评估、必要修复并生成审计报告
-│   ├── agent-friendly <sessionId>                                # 准备 Agent 友好能力，选择技能或连接器接入方式
+│   ├── agent-friendly <sessionId>                                # 准备或更新 Agent 友好能力，按发布状态交付线上版或演示版接入指令
 │   ├── interaction                                               # 回答或跳过交互
 │   │   ├── pages <sessionId> <interactionId>                     # 生成完整问题分页及本页都不选控件
 │   │   ├── form <sessionId> <interactionId>                      # 启动本机一次性安全表单页供用户填写或扫码确认，提交后自动继续
@@ -689,22 +689,25 @@ superun-ai chat security <sessionId> --retry-report <reviewId>
 
 ## Agent 友好
 
-上线成功且站点已公开后，保留原有发布结果和访问入口，增加“**Agent 友好**：让你的 AI 应用使用这个项目，可以把项目连接到你正在使用的 AI 应用，通过对话查询数据、使用项目功能”。
+支持在未发布、已发布及全托管完成态下准备或获取 Agent 友好接入能力（上线成功后仍保留原有发布结果与入口）。
 
 ```bash
 superun-ai chat agent-friendly <sessionId>
 superun-ai chat agent-friendly <sessionId> --status
-superun-ai chat agent-friendly <sessionId> --method skill
-superun-ai chat agent-friendly <sessionId> --method connector
+superun-ai chat agent-friendly <sessionId> --env debug
+superun-ai chat agent-friendly <sessionId> --env production
+superun-ai chat agent-friendly <sessionId> --update
 ```
 
-用户选择入口后先查询技能状态；已开启项目直接选择方式，未开启项目通过与 Glow 相同的 `skill.superun_mcp.integrate` 命令协议发送真实 chat，沿用后台任务和真实业务问题的等待机制。CLI 不使用 fakeChat，不直接写入 ENABLED，也不调用普通插件启停接口。生成中的同一任务继续等待，未就绪或请求结果未知时不自动重复提交。`--status` 只读查询或等待，`--no-wait` 接受后返回，后续使用返回的状态命令继续。
+执行流程说明：
 
-方式选择使用宿主已有提问能力：仅“通过技能接入”和“通过连接器接入”，选择后执行对应 `--method`。返回 `agentFriendly.prompt` 和一个包含完整原文的文本代码块，只展示所选方式；不截断、不生成文件、不将命令里的 URL 转成 Markdown 链接。模板沿用 Glow 的项目检查、条件初始化、浏览器登录、能力刷新、Skill/MCP 配置及真实只读查询验证步骤。只使用项目的公开访问 Key，不返回整个 `.env` 或服务端密钥。
+- **开启与更新**：未开启项目通过官方技能 `skill.superun_mcp.integrate` 命令协议发送真实 chat，已开启项目可通过 `--update` 触发更新；未上线前也允许准备。处于全托管未解锁态时，禁止触发开启或更新写操作，仅允许只读查询已验收的 Agent 友好能力。
+- **发布状态与演示版提醒**：已开启时先核对 `publicStatus` 与 `queryPublishLogInfo`（正式版同步校验线上数据库地址一致性）。已发布且无未发布更新时直接交付正式线上版指令（使用正式线上域名）；未发布或存在未发布更新时返回 `CONFIRM_ENVIRONMENT` 确认态，明确提示当前将使用演示版本数据（全托管未解锁态额外提示先确认项目已解锁），由用户确认选择 `--env debug`（演示版）还是先更新并发布上线；存在未发布更新时拒绝直接通过 `--env production` 输出旧线上版指令。
+- **隔离测试库与纯静态项目**：`hybrid` 项目演示版严格查询隔离测试环境并读取 `.env.debug`（仅明确确认的单库/PRIVATE 共享模式复用基础库并显式标注共享库风险；托管隔离模式未就绪或与生产库同源时报错，绝不静默回退生产库）；无 Supabase 环境变量的纯前端/静态项目自动识别为 `static_only`，校验 `content.json` 与 `SKILL.md` 后输出免登录 HTTP GET 专属指令，无需安装 Node.js 或 `superun-cli`。
+- **统一自适应指令**：合并旧版技能/连接器二选一，交付统一接入指令（支持 `superun-cli@latest`、`app refresh` 清单同步、项目专属技能名、`whoami --verify`、本地/云端登录及演示版 `-debug` 别名）；`--method` 仅保留为已废弃兼容参数。
+- **全托管衔接**：`chat auto-mode status / report / wait` 在托管完成且报告就绪后，通过只读短超时探测在 `delivery.agentFriendly` 返回发布状态与演示版提醒，并在 `nextActions` 附带固定携带 `--status` 的 `USE_AGENT_FRIENDLY` 只读入口（不主动提交业务写请求或自动工具回复）。
 
-展示原文后，以“接下来，你可以直接回复我：”引出“接入当前会话 / 接入到新会话 / 接入其他 AI 应用”三项引导，按返回的固定文案原样展示选项与说明。只有用户明确选择后，宿主 Agent 才执行安装或使用实际可用的新会话工具；不支持新会话时如实说明。CLI 本身不会安装 `superun-cli`、修改宿主 Skill/MCP 配置或创建会话，后续动作的命令只重新读取指令。目标 Agent 必须完成真实只读查询才可声称接入成功，不能把指令准备完成当作已连接。
-
-普通 `chat state/wait` 保持原有行为；需要持续跟进 Agent 友好生成和方式选择时，使用本次返回的 `agent-friendly --status` 命令。
+展示原文后，继续按“接入当前会话 / 接入到新会话 / 接入其他 AI 应用”三项引导执行。CLI 本身不会安装 `superun-cli`、修改宿主 Skill/MCP 配置或创建会话，后续动作的命令只重新读取指令。普通 `chat state/wait` 保持原有行为；持续跟进 Agent 友好生成或更新时使用 `agent-friendly --status`。
 
 ## 发布后的高级设计师
 

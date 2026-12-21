@@ -7,9 +7,11 @@ import { runtime, positive, readInput } from '../shared.js';
 import type { CreationRuntime } from '../../runtime.js';
 import { AutoModeApi, managedEntryNotice } from '../../api/auto-mode-api.js';
 import type { AutoModeStatus } from '../../api/auto-mode-api.js';
+import { AgentFriendlyApi, parseAcceptedManagedSetup } from '../../api/agent-friendly-api.js';
 import { COMMAND_NAME } from '../../config/constants.js';
 import { buildProjectUrl, getSuperunHostingDomain } from '../../config/runtime-config.js';
 import { object, text, enabled } from '../../contracts/value.js';
+import { debugEnvNotice } from '../../conversation/agent-friendly-prompts.js';
 import { projectText } from '../../conversation/text-projector.js';
 import { currentRound, roundMessage } from '../../conversation/round-selector.js';
 import { readProjectRouting } from '../../conversation/project-routing.js';
@@ -143,8 +145,106 @@ async function observe(
     previewUrl = `https://id--${sessionId}.${getSuperunHostingDomain(service.client.config.endpoint)}`;
   const routing = previewUrl ? await readProjectRouting(service.query, previewUrl, { sessionId }) : undefined;
   const done = managed.status === 'DONE' || managed.completionVerified;
+  const managedLocked = managed.autoMode === 1 && !managed.completionVerified;
   const attachments = done ? await service.query.attachments(sessionId, [REPORT]) : [];
   const report = attachments.find((item) => item.name === REPORT && typeof item.content === 'string');
+  const reportPending = done && !report;
+
+  // 仅在完成且报告已落盘后做附加只读探测，共享整体 5 秒预算，不拖慢 reportPending 轮询；中断异常不吞。
+  let agentFriendlyDelivery:
+    | {
+        ready: true;
+        acceptedRound?: string;
+        publicationStatus: string;
+        isUnpublished: boolean;
+        hasUnpublishedVersion: boolean;
+        useDemoEnvironment: boolean;
+        managedLocked: boolean;
+        debugEnvNotice?: string;
+      }
+    | undefined;
+  if (done && !reportPending) {
+    const budgetEnd = Date.now() + 5000;
+    const remaining = () => budgetEnd - Date.now();
+    const agentFriendlyApi = new AgentFriendlyApi(service.client);
+    try {
+      const firstBudget = remaining();
+      if (firstBudget > 0) {
+        // 仅未解锁的 MANAGED_DONE 使用自动发布回执补偿同步延迟；已解锁后一律以当前 publicStatus 为准。
+        const usePublishedFallback = managedLocked && managed.status === 'DONE';
+        const [keptMaterial, skillEnabled, publishedWebsite] = await Promise.all([
+          scope.runId
+            ? api.agentFriendlyMaterial(sessionId, scope.runId, { timeoutMs: firstBudget }).catch((error) => {
+                if (error instanceof CliError && error.code === 'INTERRUPTED') throw error;
+                return null;
+              })
+            : Promise.resolve(null),
+          managedLocked
+            ? Promise.resolve(false)
+            : agentFriendlyApi.enabled(sessionId, { timeoutMs: firstBudget }).catch((error) => {
+                if (error instanceof CliError && error.code === 'INTERRUPTED') throw error;
+                return false;
+              }),
+          usePublishedFallback
+            ? api.publishedPreview(sessionId, { timeoutMs: firstBudget })
+            : Promise.resolve(''),
+        ]);
+        const validKeptSetup = parseAcceptedManagedSetup(keptMaterial);
+        const ready = managedLocked ? Boolean(validKeptSetup) : skillEnabled || Boolean(validKeptSetup);
+        const secondBudget = remaining();
+        if (ready && secondBudget > 0) {
+          const pub = await agentFriendlyApi.publicationStatus({
+            sessionId,
+            publicStatus: recent.session.publicStatus,
+            sessionKey: validKeptSetup?.appName ?? recent.session.sessionKey,
+            hasPublishedWebsite: Boolean(publishedWebsite),
+            timeoutMs: secondBudget,
+          });
+          agentFriendlyDelivery = {
+            ready: true,
+            ...(managed.agentFriendlyRound ? { acceptedRound: managed.agentFriendlyRound } : {}),
+            publicationStatus: pub.hasUnpublishedVersion ? 'unpublishedVersion' : pub.publicationStatus,
+            isUnpublished: pub.isUnpublished,
+            hasUnpublishedVersion: pub.hasUnpublishedVersion,
+            useDemoEnvironment: pub.useDemoEnvironment,
+            managedLocked,
+            ...(pub.useDemoEnvironment
+              ? { debugEnvNotice: debugEnvNotice({ managedLocked, locale: service.client.config.locale }) }
+              : {}),
+          };
+        }
+      }
+    } catch (error) {
+      if (error instanceof CliError && error.code === 'INTERRUPTED') throw error;
+    }
+  }
+
+  const agentFriendlyCommand = [
+    COMMAND_NAME,
+    '--endpoint',
+    service.client.config.endpoint,
+    '--locale',
+    service.client.config.locale,
+    'chat',
+    'agent-friendly',
+    '--status',
+    '--',
+    sessionId,
+  ];
+  const agentFriendlyAction = agentFriendlyDelivery?.ready
+    ? [
+        {
+          action: 'USE_AGENT_FRIENDLY',
+          requiresUserInput: true,
+          command: agentFriendlyCommand,
+          instruction: agentFriendlyDelivery.useDemoEnvironment
+            ? '项目已准备 Agent 友好能力。若用户选择在其他 AI Agent 里使用本项目，先明确展示 delivery.agentFriendly.debugEnvNotice（提醒当前将使用演示版本数据，如需使用线上版本请先确认解锁、更新 Agent 友好并上线发布），再执行此只读命令按确认流程获取指令；不要跳过提醒直接按线上版交付。'
+            : agentFriendlyDelivery.publicationStatus === 'published'
+              ? '项目已准备 Agent 友好能力且已发布最新线上版本。若用户选择在其他 AI Agent 里使用本项目，执行此只读命令获取正式线上版接入指令；不要自动安装。'
+              : '项目已准备 Agent 友好能力，但当前未能确认线上发布状态或线上域名。若用户选择在其他 AI Agent 里使用本项目，请先执行此只读命令实时核对发布状态后再获取对应环境指令；不要宣称已发布最新线上版本。',
+        },
+      ]
+    : [];
   const phase = managed.completionVerified
     ? 'CONTINUING'
     : managed.exited
@@ -176,6 +276,7 @@ async function observe(
             command: commandFor(service, 'history', sessionId, historyOptions(scope)),
             instruction: '只读展示本次真实创作历程，随后直接引导“完成托管，继续创作”，不执行历史 CTA。',
           },
+          ...agentFriendlyAction,
         ]
       : phase === 'MANAGED_PAUSED'
         ? [
@@ -195,6 +296,7 @@ async function observe(
                 instruction:
                   '先再次交付本项目当前真实 id--预览和全部端入口，再用原生单选按顺序展示“推荐更多功能／手动输入需求／上线运营”。选项标签只填名称，不手工添加序号，编号由控件显示。不要增加是否已有需求判断。后续使用既有研发、QA、发布、高级设计师和 Agent 友好命令及实际 nextActions.when；每次业务写入前先 require-completed 核对同一运行。',
               },
+              ...agentFriendlyAction,
             ]
           : [];
   return {
@@ -218,7 +320,13 @@ async function observe(
       anchorUserMessageId: scope.entryMessageId,
     }),
     taskProgress,
-    delivery: { previewUrl, routing, report: report?.content, reportPending: done && !report },
+    delivery: {
+      previewUrl,
+      routing,
+      report: report?.content,
+      reportPending,
+      ...(agentFriendlyDelivery ? { agentFriendly: agentFriendlyDelivery } : {}),
+    },
     metrics: metrics(snapshot ?? managed),
     allowNewRequirement: managed.completionVerified,
     nextActions,
@@ -484,7 +592,8 @@ export function registerAutoMode(chat: Command, context: CommandContext) {
       try {
         const value = await observe(service, sessionId, scope, undefined, false, snapshot);
         context.output.write({ ...value, completionReceipt: receipt });
-      } catch {
+      } catch (error) {
+        if (error instanceof CliError && error.code === 'INTERRUPTED') throw error;
         // 收费及模式切换已经核对成功；交付读取失败只补查，不能诱导重新购买。
         context.output.write({
           state: 'COMPLETED',

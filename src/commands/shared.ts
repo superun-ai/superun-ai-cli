@@ -120,7 +120,12 @@ export function rememberExplicitSession(context: CommandContext, command: Comman
   }
   const sessionId = command.processedArgs[0];
   const options = object(command.opts());
-  if (path.join(' ') === 'agent-friendly' && (options.status || options.method || options.messageId)) return;
+  if (
+    path.join(' ') === 'agent-friendly' &&
+    !options.update &&
+    (options.status || options.method || options.env || options.messageId)
+  )
+    return;
   if (
     parent?.name() !== 'chat' ||
     parent.parent?.parent != null ||

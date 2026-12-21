@@ -5,7 +5,7 @@ import type { CreationResult } from '../contracts/cli-output.js';
 import type { ConversationApi } from '../api/conversation-api.js';
 import type { AgentCommandApi } from '../api/agent-command-api.js';
 import { latestPrimaryAgentMessage } from './insufficient-credits.js';
-import { currentRound, roundMessage } from './round-selector.js';
+import { currentRound, roundContainingMessage, roundMessage } from './round-selector.js';
 import { pendingAutomaticTools } from '../auto-tools/registry.js';
 import { replyReadLogs } from '../auto-tools/read-logs.js';
 import { CliError } from '../output/exit-codes.js';
@@ -53,6 +53,8 @@ export type WaitOptions = {
   previousMessageId?: string;
   submittedInteractionId?: string;
   styleTarget?: StyleWaitTarget;
+  /** 默认 true；只读查询等待时设为 false，避免自动提交 ReadLogs 工具回复写请求。 */
+  allowAutoTools?: boolean;
 };
 
 export function applySnapshot(view: SessionView, pipeline: NodePipeline): SessionView {
@@ -165,12 +167,11 @@ export class SessionWaiter {
           );
         responseObserved = options.requiredMessageId
           ? seenRetry ||
-            (view.pipeline.render?.rounds ?? []).some(
-              (round) =>
-                round.anchorUserMessageId === options.requiredMessageId ||
-                [...round.userItems, ...round.agentItems].some(
-                  (item) => (item.source?.messageId ?? item.payload.messageId) === options.requiredMessageId,
-                ),
+            Boolean(roundContainingMessage(view, options.requiredMessageId)) ||
+            (view.pipeline.render?.rounds ?? []).some((round) =>
+              [...round.userItems, ...round.agentItems].some(
+                (item) => (item.source?.messageId ?? item.payload.messageId) === options.requiredMessageId,
+              ),
             )
           : !!latestMessageId && latestMessageId !== options.previousMessageId;
       }
@@ -209,11 +210,16 @@ export class SessionWaiter {
           sessionId,
           messageId: target,
         });
-      for (const tool of pendingAutomaticTools(view)) {
-        if (!replied.has(tool.key) && pendingAutomaticTools(view).some((active) => active.key === tool.key)) {
-          await replyReadLogs(this.dependencies.command, sessionId, tool.toolId);
-          replied.add(tool.key);
-          view = await this.dependencies.load(sessionId);
+      if (options.allowAutoTools !== false) {
+        for (const tool of pendingAutomaticTools(view)) {
+          if (
+            !replied.has(tool.key) &&
+            pendingAutomaticTools(view).some((active) => active.key === tool.key)
+          ) {
+            await replyReadLogs(this.dependencies.command, sessionId, tool.toolId);
+            replied.add(tool.key);
+            view = await this.dependencies.load(sessionId);
+          }
         }
       }
       let result = await inspect();
@@ -256,6 +262,7 @@ export class SessionWaiter {
       if (Date.now() >= deadline)
         return {
           ...result,
+          ...(options.requiredMessageId && !result.messageId ? { messageId: options.requiredMessageId } : {}),
           messages: [...messages.values()],
           progress: [...progress.values()],
           waitTimedOut: true,
