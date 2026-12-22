@@ -17,6 +17,7 @@ import { parseCloneCursor, waitForClone } from '../conversation/site-clone-waite
 import type { SiteCloneQuotaEstimate } from '../contracts/cli-output.js';
 import { SITE_CLONE_WEEKLY_QUOTA_KEY } from '../config/constants.js';
 import { requestChannel } from '../config/request-channel.js';
+import { parseSourceExpertOption, resolveSourceExpert } from '../config/source-expert.js';
 import { buildProjectUrl } from '../config/runtime-config.js';
 
 const CLONE_NOTICE = '网站搬家已经开始，在后台运行：先读网站，读完自动生成第一版页面，整个过程比较久。';
@@ -51,7 +52,9 @@ export function registerClone(program: Command, context: CommandContext): void {
       '输入网址新建搬家项目，提交后在后台运行，不用等待；每周有免费次数（free-quota 的 site_clone_weekly），用完后按积分收费',
     )
     .option('--workspace-id <workspaceId>', '归属工作空间')
+    .option('--source-expert <expert>', '创建来源专家标识', parseSourceExpertOption)
     .action(async (url: string, _options: unknown, command: Command) => {
+      const sourceExpert = resolveSourceExpert(command);
       const { workspaceId } = command.opts<{ workspaceId?: string }>();
       const service = await runtime(context, command);
       const config = { language: service.client.config.locale };
@@ -82,6 +85,7 @@ export function registerClone(program: Command, context: CommandContext): void {
               generatedByBranch: '1',
               version: '6',
               source: requestChannel,
+              ...(sourceExpert ? { sourceExpert } : {}),
             },
             roundExtra: { ROUND_LANGUAGE: config.language },
           }),

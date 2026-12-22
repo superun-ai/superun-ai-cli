@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { object, text } from '../../contracts/value.js';
 import { CliError } from '../../output/exit-codes.js';
 import { requestChannel } from '../../config/request-channel.js';
+import { resolveSourceExpert } from '../../config/source-expert.js';
 import { COMMAND_NAME } from '../../config/constants.js';
 import { AutoModeApi, managedEntryNotice } from '../../api/auto-mode-api.js';
 import { MANAGED_PROGRESS_GUIDE } from '../../output/managed-task-reminder.js';
@@ -47,7 +48,10 @@ export async function sendMessage(
   command: Command,
   check?: 'test' | 'review',
 ): Promise<void> {
+  if (sessionId !== undefined && !sessionId.trim())
+    throw new CliError('INVALID_ARGUMENT', '请提供有效的项目 ID');
   const options = object(command.opts());
+  const sourceExpert = sessionId === undefined ? resolveSourceExpert(command) : undefined;
   const autoMode = options.autoMode === true;
   if (
     autoMode &&
@@ -177,6 +181,7 @@ export async function sendMessage(
               generatedByBranch: '1',
               version: '6',
               source: requestChannel,
+              ...(sourceExpert ? { sourceExpert } : {}),
             },
             ...(options.slides === true
               ? { businessParams: { business_type: 'stage1_action', action: 'slides' } }

@@ -22,6 +22,7 @@ export function registerVersion(program: Command, output: OutputWriter): void {
           'app-publishing-flow-v1',
           'auto-mode-flow-v1',
           'auto-mode-reminder-v1',
+          'source-expert-tag-v1',
         ],
       }),
     );
