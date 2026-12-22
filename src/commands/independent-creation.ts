@@ -7,6 +7,7 @@ import type { CreationRuntime } from '../runtime.js';
 import { object } from '../contracts/value.js';
 import { CliError } from '../output/exit-codes.js';
 import { requestChannel } from '../config/request-channel.js';
+import { parseSourceExpertOption, resolveSourceExpert } from '../config/source-expert.js';
 import { prepareUploadFiles } from '../api/upload-files.js';
 import { uploadAttachment, type InputAttachment } from '../api/upload-api.js';
 import { collectInteractions } from '../interactions/registry.js';
@@ -66,8 +67,10 @@ export function registerIndependentCreation(parent: Command, context: CommandCon
     )
     .option('--model <model>', '选择模型')
     .option('--workspace-id <workspaceId>', '归属工作空间')
+    .option('--source-expert <expert>', '创建来源专家标识', parseSourceExpertOption)
     .option('--no-wait', '仅提交，不自动推进后续阶段')
     .action(async (_options: unknown, command: Command) => {
+      const sourceExpert = resolveSourceExpert(command);
       const options = command.opts<{
         message?: string;
         input?: string;
@@ -106,6 +109,7 @@ export function registerIndependentCreation(parent: Command, context: CommandCon
               generatedByBranch: '1',
               version: '6',
               source: requestChannel,
+              ...(sourceExpert ? { sourceExpert } : {}),
               cliIndependentCreation: flow,
             },
             businessParams: {
