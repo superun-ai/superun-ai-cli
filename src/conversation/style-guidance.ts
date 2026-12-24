@@ -1,7 +1,11 @@
 /** 风格生成结果与用户已确认的后置引导。@author xiuyu.yi */
 import type { GuidanceResult } from './next-actions.js';
 import type { NextAction } from '../contracts/cli-output.js';
-import { readyStyleChoices, styleChoiceLabel } from '../interactions/parsers/style-selection.js';
+import {
+  isStyleMissingPreview,
+  readyStyleChoices,
+  styleChoiceLabel,
+} from '../interactions/parsers/style-selection.js';
 import { APPEND_STYLE_NOTICE, APPEND_STYLE_OPTION, existingStyleLinks } from './style-generation.js';
 
 export function styleResultNotice(result: GuidanceResult): string | undefined {
@@ -9,7 +13,7 @@ export function styleResultNotice(result: GuidanceResult): string | undefined {
   const choices = result.choices ?? [];
   const batch = choices.filter((choice) => result.styleGeneration!.choiceIds.includes(choice.choiceId));
   const ready = readyStyleChoices(choices).sort((a, b) => a.index - b.index);
-  const failed = choices.filter((choice) => choice.status === 'failed');
+  const failed = choices.filter((choice) => choice.status === 'failed' || isStyleMissingPreview(choice));
   if (['ACCEPTED', 'RUNNING', 'QUEUED'].includes(result.state)) {
     const notice =
       result.styleGeneration.notice ??
@@ -28,9 +32,11 @@ export function styleResultNotice(result: GuidanceResult): string | undefined {
   const lines = batch.map((choice) =>
     choice.status === 'failed'
       ? `${styleChoiceLabel(choice)} 生成失败：${choice.errorType ?? '服务端任务执行失败，请查看详情'}。`
-      : choice.status === 'success' && choice.previewUrl
-        ? `**${styleChoiceLabel(choice)} 已生成**：[查看${styleChoiceLabel(choice)}](${choice.previewUrl})`
-        : '方案状态待同步。',
+      : isStyleMissingPreview(choice)
+        ? `${styleChoiceLabel(choice)} 已结束但未生成预览页面：可能缺少必要资料或未产出页面，请补充资料或重试。`
+        : choice.status === 'success' && choice.previewUrl
+          ? `**${styleChoiceLabel(choice)} 已生成**：[查看${styleChoiceLabel(choice)}](${choice.previewUrl})`
+          : '方案状态待同步。',
   );
   if (!ready.length && failed.length) lines.push('需求已保存。处理失败原因后，回复 **“重试生成”**。');
   if (ready.length > 1)
@@ -81,11 +87,13 @@ export function styleNextActions(
       action: 'SELECT_STYLE',
       choiceId: choice.choiceId,
       requiresUserInput: true,
-      instruction: `${prefix} 用户回复“采用 ${styleChoiceLabel(choice).replace('方案 ', '')}”后执行。提示“已采用${styleChoiceLabel(choice)}，正在整理开发功能清单。”静默衔接演示和规划，清单出来后展示真实内容并等待用户选择功能。`,
+      instruction: `${prefix} 用户回复“采用 ${styleChoiceLabel(choice).replace('方案 ', '')}”后执行；若用户希望基于该方案继续修改（如改版式、横竖屏或细节）或进入下一步，也必须先执行此命令选定方案再完善，不要直接调用 chat send。提示“已采用${styleChoiceLabel(choice)}，正在整理开发功能清单。”静默衔接演示和规划，清单出来后展示真实内容并等待用户选择功能。`,
       command: [...command, 'style', 'select', '--', result.sessionId, choice.choiceId],
     });
   if (['ACCEPTED', 'RUNNING', 'QUEUED'].includes(result.state)) return actions;
-  for (const choice of choices.filter((choice) => choice.status === 'failed' && choice.messageId))
+  for (const choice of choices.filter(
+    (choice) => (choice.status === 'failed' || isStyleMissingPreview(choice)) && choice.messageId,
+  ))
     actions.push({
       action: 'RETRY_STYLE',
       choiceId: choice.choiceId,
@@ -93,7 +101,10 @@ export function styleNextActions(
       instruction: `${prefix} 用户回复“重试 ${styleChoiceLabel(choice).replace('方案 ', '')}”后执行原任务重试。只有一个失败方案时“重试生成”对应它；多个失败方案时让用户指定编号。余额、权限等问题先处理，不无限自动重试。`,
       command: [...command, 'style', 'retry', '--', result.sessionId, choice.choiceId],
     });
-  if (readyStyleChoices(choices).length && !choices.some((choice) => choice.status === 'failed'))
+  if (
+    readyStyleChoices(choices).length &&
+    !choices.some((choice) => choice.status === 'failed' || isStyleMissingPreview(choice))
+  )
     actions.push({
       action: 'APPEND_STYLE',
       requiresUserInput: true,

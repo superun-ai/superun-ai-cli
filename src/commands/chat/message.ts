@@ -114,8 +114,26 @@ export async function sendMessage(
   const service = await runtime(context, command);
   const managedCreation = autoMode ? await new AutoModeApi(service.client).creation() : undefined;
   const preparedFiles = await prepareUploadFiles(service, files);
-  const previous =
-    sessionId && (options.wait !== false || checkKind) ? await service.load(sessionId) : undefined;
+  const previous = sessionId ? await service.load(sessionId) : undefined;
+  if (sessionId && previous && !checkKind && !autoMode) {
+    const current = await service.inspect(previous);
+    if (
+      current.styleGeneration &&
+      !(current.choices ?? []).some((choice) => choice.selected) &&
+      ['RUNNING', 'NEEDS_SELECTION'].includes(current.state)
+    ) {
+      throw new CliError(
+        'INVALID_ARGUMENT',
+        current.state === 'RUNNING'
+          ? '当前正在生成风格方案，请先等待生成完成并引导用户选择方案，不要直接调用 chat send'
+          : '当前已有待选风格方案，请先重新展示方案并引导用户完成风格选择（chat style select 或 chat style append），选定后再继续修改，不要直接调用 chat send',
+        {
+          sessionId,
+          observedState: service.withGuidance(current),
+        },
+      );
+    }
+  }
   const checkPreflight =
     checkKind && previous && sessionId
       ? await projectCheckPreflight(service, previous, sessionId, label)

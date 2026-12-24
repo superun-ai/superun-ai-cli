@@ -61,6 +61,7 @@ export type Choice = {
   lastReplyMessageId?: string;
   status: 'running' | 'success' | 'failed';
   previewUrl?: string;
+  updateTimestamp?: number;
   errorType?: string;
   selected?: boolean;
 };
