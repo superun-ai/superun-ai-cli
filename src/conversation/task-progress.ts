@@ -10,7 +10,12 @@ import type {
 import type { NodeRound, SessionView } from '../contracts/node-wire.js';
 import { enabled, list, object, text } from '../contracts/value.js';
 import { currentRound, roundMessage } from './round-selector.js';
-import { latestStyleChoices, styleChoiceLabel } from '../interactions/parsers/style-selection.js';
+import {
+  isStyleMissingPreview,
+  isStylePreviewPending,
+  latestStyleChoices,
+  styleChoiceLabel,
+} from '../interactions/parsers/style-selection.js';
 import { visibleText } from './text-projector.js';
 
 const ACTIVE = new Set<TaskProgressStatus>(['submitted', 'queued', 'running', 'waiting', 'needs_input']);
@@ -162,12 +167,16 @@ export function projectStyleTasks(choices: Array<Choice>): Array<TaskProgressIte
       kind: 'style',
       title: `风格${styleChoiceLabel(choice)}`,
       status:
-        choice.errorType || choice.status === 'failed'
+        choice.errorType || choice.status === 'failed' || isStyleMissingPreview(choice)
           ? 'failed'
           : choice.status === 'success' && choice.previewUrl
             ? 'completed'
             : 'running',
-      detail: choice.status === 'success' && !choice.previewUrl ? '正在准备预览页面' : undefined,
+      detail: isStyleMissingPreview(choice)
+        ? '未生成预览页面，可能缺少必要资料或未产出页面'
+        : isStylePreviewPending(choice)
+          ? '正在准备预览页面'
+          : undefined,
     }));
 }
 

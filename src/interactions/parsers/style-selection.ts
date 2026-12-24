@@ -64,18 +64,38 @@ export function styleBranchAnchor(view: SessionView): string | undefined {
     ?.anchorUserMessageId;
 }
 
+/** 轮次结束后等待快照加密 ID 落盘的宽限时间；超时仍无预览视为无快照终态，避免无限卡在 RUNNING。 */
+export const STYLE_PREVIEW_GRACE_MS = 15_000;
+
+export function isStylePreviewPending(
+  choice: Pick<Choice, 'status' | 'previewUrl' | 'updateTimestamp'>,
+  now = Date.now(),
+): boolean {
+  if (choice.status !== 'success' || !!choice.previewUrl) return false;
+  if (choice.updateTimestamp === undefined) return true;
+  return now - choice.updateTimestamp <= STYLE_PREVIEW_GRACE_MS;
+}
+
+export function isStyleMissingPreview(
+  choice: Pick<Choice, 'status' | 'previewUrl' | 'updateTimestamp'>,
+  now = Date.now(),
+): boolean {
+  return choice.status === 'success' && !choice.previewUrl && !isStylePreviewPending(choice, now);
+}
+
 export function styleBatchState(
   choices: Array<Choice>,
+  now = Date.now(),
 ): 'RUNNING' | 'NEEDS_SELECTION' | 'FAILED' | 'COMPLETED' {
   if (choices.some((choice) => choice.selected)) return 'COMPLETED';
   if (
     !choices.length ||
-    choices.some(
-      (choice) => choice.status === 'running' || (choice.status === 'success' && !choice.previewUrl),
-    )
+    choices.some((choice) => choice.status === 'running' || isStylePreviewPending(choice, now))
   )
     return 'RUNNING';
-  return choices.some((choice) => choice.status === 'success') ? 'NEEDS_SELECTION' : 'FAILED';
+  return choices.some((choice) => choice.status === 'success' && !!choice.previewUrl)
+    ? 'NEEDS_SELECTION'
+    : 'FAILED';
 }
 
 /** 与 Glow 的分支 iframe 同源，使用后端加密 ID；snapshotUrl 是图片，不回退数字 ID。 */
@@ -107,6 +127,12 @@ export function projectChoices(
         throw new CliError('PROTOCOL_ERROR', '风格候选缺少稳定 ID');
       const errorType =
         object(item.roundExtra).finish_reason === 'content_filter' ? 'content_filter' : text(item.errorType);
+      const updateTimestamp =
+        typeof item.updateTimestamp === 'number' &&
+        Number.isSafeInteger(item.updateTimestamp) &&
+        item.updateTimestamp > 0
+          ? item.updateTimestamp
+          : undefined;
       return {
         choiceId: reply,
         messageId: text(item.messageId),
@@ -123,6 +149,7 @@ export function projectChoices(
               ? ('success' as const)
               : ('running' as const),
         previewUrl: stylePreviewUrl(item, endpoint),
+        ...(updateTimestamp ? { updateTimestamp } : {}),
         errorType,
         selected: info.selectedReplyMessageId === reply,
       };
