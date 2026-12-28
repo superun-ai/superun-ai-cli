@@ -49,7 +49,7 @@ export type TargetConversationResult = {
 export function factoryWorkspaceUrl(endpoint: string, kind: 'bot' | 'group', targetId: string): string {
   const base = endpoint.replace(/\/+$/, '');
   const param = kind === 'bot' ? 'agent' : 'group';
-  return `${base}/agent-factory/workspace?${param}=${encodeURIComponent(targetId)}`;
+  return `${base}/agent-factory/workspace?${param}=${encodeURIComponent(targetId)}&view=setup`;
 }
 
 function normalizeWorkspaceId(raw?: string | number | null): string | null | undefined {
