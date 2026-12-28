@@ -1,7 +1,7 @@
 /** API 连接与公共请求头。@author xiuyu.yi */
 import { createHash } from 'node:crypto';
 import type { RuntimeConfig } from '../config/runtime-config.js';
-import { PACKAGE_NAME } from '../config/constants.js';
+import { MAIN_HOST, PACKAGE_NAME } from '../config/constants.js';
 import { requestChannel } from '../config/request-channel.js';
 import { assertProjectWritable } from '../api/project-mode.js';
 import { object, text } from '../contracts/value.js';
@@ -59,7 +59,7 @@ export class ApiClient {
         'request-source': PACKAGE_NAME,
         'request-channel': requestChannel,
         'x-superun-client': 'cli',
-        'x-superun-host': 'superun.com',
+        'x-superun-host': MAIN_HOST,
         ...(options.sessionId ? { 'X-Session-Id': options.sessionId } : {}),
         ...(options.etag ? { 'if-none-match': options.etag } : {}),
       },

@@ -36,8 +36,8 @@ export function siteCloneWeeklyDecision(
 }
 
 export function cloneCommand(service: CreationRuntime, ...args: string[]): string[] {
-  const { endpoint, locale } = service.client.config;
-  return ['superun-ai', '--endpoint', endpoint, '--locale', locale, 'clone', ...args];
+  const { locale } = service.client.config;
+  return ['superun-ai', '--locale', locale, 'clone', ...args];
 }
 
 async function listProject(service: CreationRuntime, sessionId: string) {
@@ -182,8 +182,8 @@ export async function cloneResult(
 ): Promise<CreationResult> {
   const { progress, view, head } = observation;
   const sessionId = view.session.sessionId;
-  const { endpoint, locale } = service.client.config;
-  const chat = ['superun-ai', '--endpoint', endpoint, '--locale', locale, 'chat'];
+  const { locale } = service.client.config;
+  const chat = ['superun-ai', '--locale', locale, 'chat'];
   const linkAction = (instruction: string): NextAction => ({
     action: 'VIEW_PROJECT',
     requiresUserInput: true,

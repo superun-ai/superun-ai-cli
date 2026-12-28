@@ -54,15 +54,7 @@ function publishActions(
   forLaunch = false,
   showCompletedGuidance = true,
 ): Array<NextAction> {
-  const command = [
-    COMMAND_NAME,
-    '--endpoint',
-    service.client.config.endpoint,
-    '--locale',
-    service.client.config.locale,
-    'chat',
-    'publish',
-  ];
+  const command = [COMMAND_NAME, '--locale', service.client.config.locale, 'chat', 'publish'];
   const records = versions(value);
   const pending = records.find(
     (item) => (!encryptedId || item.encryptedId === encryptedId) && item.deployStatus === 2,

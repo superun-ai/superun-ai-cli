@@ -433,7 +433,7 @@ CLI 根据宿主注入的环境标识判断渠道。只要 `QODER_PRODUCT_ID` �
 superun-ai auth login
 ```
 
-显式登录和业务命令自动登录都会在申请 PAT 时传入 `name`，注册渠道标签由服务端在创建 PAT 时处理。已有有效 PAT 或手动导入时不重新申请，也不修改已有令牌名称；后续请求渠道始终取当前 CLI 进程的识别结果。名称不写入浏览器登录 URL，新申请 PAT 沿用 365 天有效期。
+显式登录和业务命令自动登录都会在申请 PAT 时传入 `name`，注册渠道标签由服务端在创建 PAT 时处理。已有有效 PAT 或手动导入时不重新申请，也不修改已有令牌名称；后续请求渠道始终取当前 CLI 进程的识别结果。名称不写入浏览器登录 URL。WorkBuddy 新申请的 PAT 有效期为 30 天，其他渠道为 365 天。已有 PAT 的到期时间不变。
 
 网页登录最多等待 5 分钟，按 Ctrl+C 可取消。浏览器未自动打开时，可以打开终端提示的地址。宿主或沙箱可使用 `superun-ai auth login --no-browser`，由宿主打开同一个远程授权链接，原 CLI 进程继续等回调。网页登录 Token 只用于申请 PAT，不会保存到本地。
 
@@ -451,11 +451,11 @@ superun-ai auth login --pat
 printf '%s\n' "$SUPERUN_PAT" | superun-ai auth login --stdin
 ```
 
-凭据优先级为 `SUPERUN_PAT` 环境变量，其次是 `~/.config/superun-ai-cli/credentials.json`。macOS/Linux 校验文件权限为 `0600`；Windows 使用系统 PowerShell 校验 ACL，文件须归当前用户所有，允许访问的主体仅为当前用户、SYSTEM 和本机管理员，不用 POSIX mode 判断 Windows 权限。Windows 保存时先将空临时文件的 ACL 收紧为当前用户独占并读回校验，再写入 PAT；权限设置或校验失败时停止，不回退为无保护存储。退出登录只清除本地保存的凭据，不撤销服务端 PAT。请勿将 PAT 写进命令行参数、仓库或日志。
+凭据优先级为 `SUPERUN_PAT` 环境变量，其次是 `~/.config/superun-ai-cli/credentials.json`。macOS/Linux 校验文件权限为 `0600`；Windows 使用系统 PowerShell 校验 ACL，文件须归当前用户所有，允许访问的主体仅为当前用户、SYSTEM 和本机管理员，不用 POSIX mode 判断 Windows 权限。Windows 保存时先将空临时文件的 ACL 收紧为当前用户独占并读回校验，再写入 PAT；权限设置或校验失败时停止，不回退为无保护存储。退出登录只清除本地保存的凭据。如需撤销服务端授权，在[个人中心 → 访问令牌](https://superun.com/web/user-profile?tab=tokens)按名称和创建时间找到对应令牌并删除。使用该令牌的其他工具也会失去授权。请勿将 PAT 写进命令行参数、仓库或日志。
 
 `auth status` 默认只查看本地配置，`CONFIGURED` 不代表凭据仍有效。加 `--online` 会只读验证现有 PAT，成功时返回 `authenticated=true`、`checkedOnline=true`，不会打开浏览器、申请 PAT、输出作品列表或选择项目。在线登录有效也不代表有权操作任意作品，具体操作仍需实时检查权限与阶段。
 
-`SUPERUN_PAT` 被拒绝时需要更新或移除环境变量；CLI 不覆盖环境变量。自定义 endpoint 拒绝当前 PAT 时需要核对目标环境，不自动切回主站登录。HTTP 403 权限不足、网络或协议异常、本地凭据文件损坏均不会触发失效恢复或清空旧凭据。
+`SUPERUN_PAT` 被拒绝时需要更新或移除环境变量；CLI 不覆盖环境变量。HTTP 403 权限不足、网络或协议异常、本地凭据文件损坏均不会触发失效恢复或清空旧凭据。
 
 `auth logout` 会删除本地保存的 PAT，下次使用时重新登录。若设置了 `SUPERUN_PAT`，环境变量仍然有效，需要在终端手动清除：
 
@@ -498,7 +498,7 @@ superun-ai chat stop <sessionId>
 
 整体结束判断沿用原有会话、消息、交互和后台工作状态逻辑，`taskProgress` 仅用于展示；单项完成或进度卡更新不会结束等待，也不以进度条目数量推断整轮完成。原有单个风格方案就绪提示、本地等待超时及用户问答行为保持不变。`--progress-revision` 可传入上次版本用于计算 `changed`，但不抑制每次查询的进度输出；`chat state` 与 `chat style list` 同样支持该参数。
 
-默认连接 superun 服务。全局参数 `--endpoint <URL>` 可指定 API 地址，`--locale <language>` 可指定响应语言。
+所有渠道统一连接 `https://superun.com`，智能体网关固定为 `https://gateway.superun.com`。旧命令中的主站地址仍可使用。自定义 API 或网关地址会被拒绝，请移除旧的地址配置。使用 `--locale <language>` 指定响应语言。
 
 ## 回答问题与创建智能体
 
@@ -706,6 +706,8 @@ superun-ai chat agent-friendly <sessionId> --update
 - **隔离测试库与纯静态项目**：`hybrid` 项目演示版严格查询隔离测试环境并读取 `.env.debug`（仅明确确认的单库/PRIVATE 共享模式复用基础库并显式标注共享库风险；托管隔离模式未就绪或与生产库同源时报错，绝不静默回退生产库）；无 Supabase 环境变量的纯前端/静态项目自动识别为 `static_only`，校验 `content.json` 与 `SKILL.md` 后输出免登录 HTTP GET 专属指令，无需安装 Node.js 或 `superun-cli`。
 - **统一自适应指令**：合并旧版技能/连接器二选一，交付统一接入指令（支持 `superun-cli@latest`、`app refresh` 清单同步、项目专属技能名、`whoami --verify`、本地/云端登录及演示版 `-debug` 别名）；`--method` 仅保留为已废弃兼容参数。
 - **全托管衔接**：`chat auto-mode status / report / wait` 在托管完成且报告就绪后，通过只读短超时探测在 `delivery.agentFriendly` 返回发布状态与演示版提醒，并在 `nextActions` 附带固定携带 `--status` 的 `USE_AGENT_FRIENDLY` 只读入口（不主动提交业务写请求或自动工具回复）。
+
+在 WorkBuddy 中使用技能方式接入动态项目时，下载命令会先核对固定版本文件的 SHA-256，校验通过后才写入新的 `SKILL.md`。下载或校验失败时停止安装。
 
 展示原文后，继续按“接入当前会话 / 接入到新会话 / 接入其他 AI 应用”三项引导执行。CLI 本身不会安装 `superun-cli`、修改宿主 Skill/MCP 配置或创建会话，后续动作的命令只重新读取指令。普通 `chat state/wait` 保持原有行为；持续跟进 Agent 友好生成或更新时使用 `agent-friendly --status`。
 

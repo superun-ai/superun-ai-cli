@@ -171,7 +171,7 @@ export function registerClone(program: Command, context: CommandContext): void {
         context.output.write(await cloneResult(service, await cloneState(service, sessionId)));
         return;
       }
-      const { endpoint, locale } = service.client.config;
+      const { locale } = service.client.config;
       const messageId = text(receipt.messageId) ?? text(receipt.replyMessageId);
       context.output.write({
         state: 'ACCEPTED',
@@ -187,8 +187,6 @@ export function registerClone(program: Command, context: CommandContext): void {
                 : '继续等待本轮样式编辑及预览。',
             command: [
               'superun-ai',
-              '--endpoint',
-              endpoint,
               '--locale',
               locale,
               'chat',

@@ -33,8 +33,6 @@ function projectUrl(service: CreationRuntime, sessionId: string) {
 function commandFor(service: CreationRuntime, operation: string, sessionId: string, options: string[] = []) {
   return [
     COMMAND_NAME,
-    '--endpoint',
-    service.client.config.endpoint,
     '--locale',
     service.client.config.locale,
     'chat',
@@ -221,8 +219,6 @@ async function observe(
 
   const agentFriendlyCommand = [
     COMMAND_NAME,
-    '--endpoint',
-    service.client.config.endpoint,
     '--locale',
     service.client.config.locale,
     'chat',

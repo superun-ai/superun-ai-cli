@@ -1,5 +1,6 @@
 /** 官方技能协议、环境提示文案及统一自适应接入指令。@author xiuyu.yi */
 import type { ChatInput } from '../api/agent-command-api.js';
+import { requestChannel } from '../config/request-channel.js';
 import {
   AGENT_FRIENDLY_SKILL_ID,
   type AgentFriendlyConnection,
@@ -13,6 +14,30 @@ export const AGENT_FRIENDLY_DESCRIPTION =
 const SUPERUN_CLI_NPM_COMMAND = 'npm install -g superun-cli@latest';
 const SKILL_DOWNLOAD_URL =
   'https://raw.githubusercontent.com/AiGuangInc/superun-cli/main/skills/superun/SKILL.md';
+
+// 固定提交和文件摘要一起更新。由目标应用在下载时校验，生成接入指令时不访问网络。
+const WORKBUDDY_SKILL_URL =
+  'https://raw.githubusercontent.com/superun-ai/superun-cli/2187c0d94fee4a071122b9a870779cb52637097f/skills/superun/SKILL.md';
+const WORKBUDDY_SKILL_SHA256 = 'e0bc03aed07b81dc163a7798943049cc21dc92333c41618b8e4b8158168ab8bd';
+
+function skillDownloadStep(en: boolean): string {
+  if (requestChannel !== 'workbuddy') return `curl -fsSL ${SKILL_DOWNLOAD_URL} -o SKILL.md`;
+  const instruction = en
+    ? 'Run the following command as-is. Stop if download or SHA-256 verification fails. Never install an unverified file.'
+    : '完整执行以下命令。下载或 SHA-256 校验失败时停止接入，不安装未经校验的文件。';
+  const script = [
+    "const assert=require('node:assert/strict');",
+    "const {createHash}=require('node:crypto');",
+    "const {writeFileSync}=require('node:fs');",
+    `fetch('${WORKBUDDY_SKILL_URL}',{redirect:'error',signal:AbortSignal.timeout(30000)})`,
+    ".then(async response=>{assert.equal(response.status,200,'HTTP '+response.status);",
+    'const data=Buffer.from(await response.arrayBuffer());',
+    `assert.equal(createHash('sha256').update(data).digest('hex'),'${WORKBUDDY_SKILL_SHA256}','SHA-256');`,
+    "writeFileSync('SKILL.md',data,{flag:'wx'});})",
+    '.catch(error=>{console.error(error.message);process.exitCode=1;});',
+  ].join('');
+  return `${instruction}\nnode --input-type=commonjs -e "${script}"`;
+}
 
 export function agentFriendlyChat(sessionId: string): ChatInput {
   return {
@@ -175,7 +200,7 @@ superun --version
 
 4. 下载并安装项目操作技能。
 没有可复用的技能时，在独立临时目录下载：
-curl -fsSL {{skillUrl}} -o SKILL.md
+{{downloadSkill}}
 按照当前智能应用实际支持的方式安装，并确认目标 Agent 能发现和加载该技能。保留其他技能；发生名称冲突时先核对已有技能，再按宿主规则处理。
 文件下载成功不代表技能已安装完成。
 
@@ -322,7 +347,7 @@ Run the following only when the project is explicitly unregistered:
 
 4. Download and install the project operation skill.
 If there is no reusable skill, download it into a separate temporary directory:
-curl -fsSL {{skillUrl}} -o SKILL.md
+{{downloadSkill}}
 Install it using the current AI app's supported method, and confirm that the target Agent can discover and load it. Preserve other skills. If a name conflicts, inspect the existing skill and follow the host's rules.
 Downloading the file does not mean the skill is installed.
 
@@ -483,7 +508,7 @@ export function agentFriendlyPrompt(
       passwordLoginCommand: `${app} login --password`,
       whoamiCommand: `${app} whoami --json`,
       discoveryCommand: `${app} fn`,
-      skillUrl: SKILL_DOWNLOAD_URL,
+      downloadSkill: skillDownloadStep(en),
       supabaseUrl:
         environment === 'debug'
           ? connection.debugSupabaseUrl || connection.supabaseUrl

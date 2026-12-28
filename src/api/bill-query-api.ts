@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import type { ApiClient } from '../transport/api-client.js';
 import { parseWire } from '../contracts/node-wire.js';
-import { getSuperunHostingDomain } from '../config/runtime-config.js';
+import { DEFAULT_ENDPOINT } from '../config/constants.js';
 import {
   callAccountQuery,
   listWorkspaces,
@@ -114,14 +114,7 @@ export class BillQueryApi {
   }
 
   private assertMayReadWorkspace(team: UserWorkspace | undefined): asserts team is UserWorkspace {
-    const endpoint = this.client.config.endpoint;
-    const hostname = new URL(endpoint).hostname;
-    const intl =
-      hostname === 'superun.ai' ||
-      hostname.endsWith('.superun.ai') ||
-      hostname === 'uxarts-glow.pre.oversea.qima-inc.com';
-    const knownSite = intl || getSuperunHostingDomain(endpoint) === 'superun.yun';
-    if (!team || !knownSite || !managesWorkspace(team)) {
+    if (!team || this.client.config.endpoint !== DEFAULT_ENDPOINT || !managesWorkspace(team)) {
       const message =
         team?.role === 'user' && !team.isManager
           ? '你是该团队的普通成员。团队余额仅限该团队的主账号或管理员查询。'

@@ -67,8 +67,6 @@ export class AppService {
   private command(...args: string[]) {
     return [
       'superun-ai',
-      '--endpoint',
-      this.runtime.client.config.endpoint,
       '--locale',
       this.runtime.client.config.locale,
       'app',
@@ -281,17 +279,7 @@ export class AppService {
         requiresUserInput: true,
         instruction:
           '明确说明只有上线运营成功后才能打包。用户选择上线并打包后，沿原发布流程处理目标版本和费用，成功后继续 App 配置，不展示其他专家菜单。',
-        command: [
-          'superun-ai',
-          '--endpoint',
-          this.runtime.client.config.endpoint,
-          'chat',
-          'publish',
-          'status',
-          '--for-launch',
-          '--',
-          this.sessionId,
-        ],
+        command: ['superun-ai', 'chat', 'publish', 'status', '--for-launch', '--', this.sessionId],
       });
     else if (!missing.length)
       actions.push(
@@ -829,17 +817,7 @@ export class AppService {
             action: 'PUBLISH_AND_PACKAGE',
             requiresUserInput: true,
             instruction: '先按现有流程上线当前适配成果；上线成功后继续 App 应用信息和配置，不重新咨询。',
-            command: [
-              'superun-ai',
-              '--endpoint',
-              this.runtime.client.config.endpoint,
-              'chat',
-              'publish',
-              'status',
-              '--for-launch',
-              '--',
-              this.sessionId,
-            ],
+            command: ['superun-ai', 'chat', 'publish', 'status', '--for-launch', '--', this.sessionId],
           },
           {
             action: 'CONTINUE_DEVELOPMENT',

@@ -405,7 +405,7 @@ New PATs use the channel detected for the current process as their name. Busines
 superun-ai auth login
 ```
 
-Explicit and automatic login send `name` when requesting a PAT; the server handles registration-channel tags during PAT creation. Reusing a valid PAT or manually importing a PAT does not request another PAT or rename an existing token. Subsequent requests use the channel detected for the current CLI process. The browser login URL does not include the name, and new PATs retain the existing 365-day validity period.
+Explicit and automatic login send `name` when requesting a PAT; the server handles registration-channel tags during PAT creation. Reusing a valid PAT or manually importing a PAT does not request another PAT or rename an existing token. Subsequent requests use the channel detected for the current CLI process. The browser login URL does not include the name. New PATs issued through WorkBuddy expire after 30 days. Other channels retain the 365-day lifetime. Existing PATs keep their original expiration dates.
 
 Browser login waits for up to five minutes. Press Ctrl+C to cancel. If the browser does not open automatically, use the URL printed in the terminal. The website login token is only used to obtain a PAT and is not stored locally.
 
@@ -423,11 +423,11 @@ For unattended automation, configure `SUPERUN_PAT` ahead of time or import a PAT
 printf '%s\n' "$SUPERUN_PAT" | superun-ai auth login --stdin
 ```
 
-The CLI prefers `SUPERUN_PAT`, then `~/.config/superun-ai-cli/credentials.json`. macOS/Linux enforce `0600` file permissions. Windows checks the system ACL through PowerShell: the current user must own the file, and only that user, SYSTEM, and local administrators may have access. Before saving on Windows, the CLI restricts the empty temporary file to the current user and verifies the ACL before writing the PAT. Failed permission checks stop the operation without falling back to unprotected storage. Logging out removes the local credential without revoking the server-side PAT. Never put a PAT in command-line arguments, source control, or logs.
+The CLI prefers `SUPERUN_PAT`, then `~/.config/superun-ai-cli/credentials.json`. macOS/Linux enforce `0600` file permissions. Windows checks the system ACL through PowerShell: the current user must own the file, and only that user, SYSTEM, and local administrators may have access. Before saving on Windows, the CLI restricts the empty temporary file to the current user and verifies the ACL before writing the PAT. Failed permission checks stop the operation without falling back to unprotected storage. Logging out removes the local credential. To revoke the PAT on the server, find it by name and creation time under [Profile → Access tokens](https://superun.com/web/user-profile?tab=tokens) and delete it. This disconnects any other tools using that PAT. Never put a PAT in command-line arguments, source control, or logs.
 
 `auth status` checks local configuration by default; `CONFIGURED` does not prove that the credential is valid. Add `--online` for read-only verification, returning `authenticated=true` and `checkedOnline=true` on success without opening a browser, requesting a PAT, displaying projects, or selecting a project. Project permission and stage checks still apply to each operation.
 
-A rejected `SUPERUN_PAT` must be updated or removed by its owner. A rejected credential on a custom endpoint requires checking that environment. HTTP 403, network or protocol errors, and damaged local files do not trigger automatic login or remove the existing credential.
+A rejected `SUPERUN_PAT` must be updated or removed by its owner. HTTP 403, network or protocol errors, and damaged local files do not trigger automatic login or remove the existing credential.
 
 `auth logout` deletes the saved PAT. If `SUPERUN_PAT` is set, it remains effective until you remove it from your shell:
 
@@ -464,7 +464,7 @@ While `chat wait` or a write command is waiting, progress from every polling ite
 
 Overall completion retains the existing session, message, interaction, and background-work rules. `taskProgress` is display-only: a completed item or changed card does not end the wait, and item counts do not determine overall completion. Existing early style-preview notifications, local timeouts, and user-input behavior remain unchanged. Pass `--progress-revision` with the previous revision to compute `changed`; it does not suppress progress output on subsequent queries, and `chat state` and `chat style list` also accept this option.
 
-The CLI connects to superun by default. Use the global `--endpoint <URL>` option to specify an API endpoint and `--locale <language>` to choose the response language.
+All channels use `https://superun.com` and the agent gateway `https://gateway.superun.com`. Older commands specifying the same production address still work. Remove any custom API or gateway settings, as the CLI rejects other addresses. Use `--locale <language>` to choose the response language.
 
 ## Answer questions and create an agent
 

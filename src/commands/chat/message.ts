@@ -236,8 +236,6 @@ export async function sendMessage(
           requiresUserInput: false,
           command: [
             COMMAND_NAME,
-            '--endpoint',
-            service.client.config.endpoint,
             '--locale',
             service.client.config.locale,
             'chat',

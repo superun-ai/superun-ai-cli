@@ -91,7 +91,7 @@ const INTERACTION_INSTRUCTIONS: Record<InteractionKind, string> = {
 
 export function buildNextActions(
   result: GuidanceResult,
-  config: Pick<RuntimeConfig, 'endpoint' | 'locale'>,
+  config: Pick<RuntimeConfig, 'locale'>,
 ): Array<NextAction> {
   const completed = hasCompletedCreationResult(result);
   return nextActionsForState(result, config).map((action) => {
@@ -137,10 +137,9 @@ export function buildNextActions(
 
 function nextActionsForState(
   result: GuidanceResult,
-  config: Pick<RuntimeConfig, 'endpoint' | 'locale'>,
+  config: Pick<RuntimeConfig, 'locale'>,
 ): Array<NextAction> {
-  // 显式保留连接地址，避免调用方执行下一步时切回默认环境；凭据不进入命令。
-  const command = [COMMAND_NAME, '--endpoint', config.endpoint, '--locale', config.locale, 'chat'];
+  const command = [COMMAND_NAME, '--locale', config.locale, 'chat'];
   if (result.siteCloneEditing && result.state === 'COMPLETED')
     return [
       {
@@ -156,8 +155,6 @@ function nextActionsForState(
         instruction: '用户选择进入研发后，基于最新编辑成果生成研发功能清单。',
         command: [
           COMMAND_NAME,
-          '--endpoint',
-          config.endpoint,
           '--locale',
           config.locale,
           'clone',
