@@ -37,7 +37,7 @@ export function createProgram(
       '通过需求梳理、架构设计与开发协作，将网站和应用的想法转化为可持续迭代、可部署运维的生产级系统。',
     )
     .version(PACKAGE_VERSION)
-    .option('--endpoint <URL>', 'API 地址')
+    .addOption(new Option('--endpoint <URL>').hideHelp())
     .option('--locale <language>', '回复语言', 'zh-CN')
     .addOption(new Option('--name <name>').hideHelp())
     .exitOverride()

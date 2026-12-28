@@ -68,14 +68,7 @@ export function isAgentFriendlyRound(view: SessionView): boolean {
 }
 
 function baseChatCommand(service: CreationRuntime): string[] {
-  return [
-    COMMAND_NAME,
-    '--endpoint',
-    service.client.config.endpoint,
-    '--locale',
-    service.client.config.locale,
-    'chat',
-  ];
+  return [COMMAND_NAME, '--locale', service.client.config.locale, 'chat'];
 }
 
 function buildStatusCommand(

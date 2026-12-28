@@ -6,7 +6,7 @@ import type { FileHandle } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { BotManagementApi, type BotTemporaryCredential } from '../api/bot-management-api.js';
-import { getSuperunHostingDomain } from '../config/runtime-config.js';
+import { BOT_GATEWAY_ORIGIN, MAIN_HOST } from '../config/constants.js';
 import { CliError } from '../output/exit-codes.js';
 import { object, text } from '../contracts/value.js';
 
@@ -125,59 +125,6 @@ async function readExactChunk(
   return total === length ? buf : buf.subarray(0, total);
 }
 
-const INTERNATIONAL_PRE_HOSTS = new Set([
-  'superun-pre.prod.oversea.qima-inc.com',
-  'uxarts-glow.pre.oversea.qima-inc.com',
-  'uxarts-glow.pre.s.oversea.qima-inc.com',
-]);
-
-const OFFICE_GATEWAY = 'https://ux-gateway.pre.qima-inc.com';
-const CHINA_GATEWAY = 'https://gateway.superun.com';
-const INTERNATIONAL_GATEWAY = 'https://gateway.superun.ai';
-
-/** 覆盖地址与 runtimeConfig 口径一致：只接受 HTTPS，仅回环地址放行 HTTP，避免凭证明文传输。 */
-function validateGatewayOverride(raw: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new CliError('INVALID_ARGUMENT', 'SUPERUN_BOT_GATEWAY_URL 必须为有效的 HTTP(S) 地址');
-  }
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (
-    (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.pathname !== '/'
-  ) {
-    throw new CliError(
-      'INVALID_ARGUMENT',
-      'SUPERUN_BOT_GATEWAY_URL 只接受 HTTPS 源站地址；本机开发可使用 HTTP',
-    );
-  }
-  return url.origin;
-}
-
-/** 按 Glow 现网规则从 --endpoint 映射对应的 ux-gateway 基地址与集群头。 */
-export function resolveBotGatewayOrigin(endpoint: string): {
-  origin: string;
-  originCluster: 'superun.com' | 'superun.ai';
-} {
-  const override = process.env.SUPERUN_BOT_GATEWAY_URL?.trim();
-  const hostname = new URL(endpoint).hostname.toLowerCase();
-  const isChina =
-    !INTERNATIONAL_PRE_HOSTS.has(hostname) && getSuperunHostingDomain(endpoint) === 'superun.yun';
-  const originCluster: 'superun.com' | 'superun.ai' = isChina ? 'superun.com' : 'superun.ai';
-  if (override) {
-    return { origin: validateGatewayOverride(override), originCluster };
-  }
-  if (INTERNATIONAL_PRE_HOSTS.has(hostname)) return { origin: INTERNATIONAL_GATEWAY, originCluster };
-  if (hostname.endsWith('.qima-inc.com')) return { origin: OFFICE_GATEWAY, originCluster };
-  return { origin: isChina ? CHINA_GATEWAY : INTERNATIONAL_GATEWAY, originCluster };
-}
-
 function guessMimeType(filePath: string): string {
   const ext = extname(filePath).toLowerCase();
   const map: Record<string, string> = {
@@ -204,8 +151,6 @@ function guessMimeType(filePath: string): string {
 
 /** @author xiuyu.yi */
 export class BotGatewayClient {
-  private readonly gatewayOrigin: string;
-  private readonly originCluster: 'superun.com' | 'superun.ai';
   private readonly credentialCache: Map<string, BotTemporaryCredential>;
   private readonly capabilityState: {
     value?: {
@@ -231,9 +176,6 @@ export class BotGatewayClient {
       };
     },
   ) {
-    const resolved = resolveBotGatewayOrigin(management.client.config.endpoint);
-    this.gatewayOrigin = resolved.origin;
-    this.originCluster = resolved.originCluster;
     this.cancelSignal = management.client.signal;
     this.credentialCache = sharedState?.credentialCache ?? new Map<string, BotTemporaryCredential>();
     this.capabilityState = sharedState?.capabilityState ?? {};
@@ -286,7 +228,7 @@ export class BotGatewayClient {
       timeoutMs?: number;
     } = {},
   ): Promise<T> {
-    const url = `${this.gatewayOrigin}${namespace}${path}`;
+    const url = `${BOT_GATEWAY_ORIGIN}${namespace}${path}`;
     const maxAttempts = options.write ? 2 : 3;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       this.assertNotCancelled(options.signal);
@@ -317,7 +259,7 @@ export class BotGatewayClient {
         const headers: Record<string, string> = {
           Authorization: `Bearer ${key}`,
           Accept: 'application/json',
-          'X-Origin-Cluster': this.originCluster,
+          'X-Origin-Cluster': MAIN_HOST,
         };
         let body: string | FormData | undefined;
         if (options.body instanceof FormData) {
@@ -506,7 +448,7 @@ export class BotGatewayClient {
     path: string,
     options: { trialTargetId?: string; signal: AbortSignal },
   ): Promise<Response> {
-    const url = `${this.gatewayOrigin}/bot-runtime${path}`;
+    const url = `${BOT_GATEWAY_ORIGIN}/bot-runtime${path}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       this.assertNotCancelled();
       const key = await this.getKey(options.trialTargetId, attempt > 0, options.signal);
@@ -515,7 +457,7 @@ export class BotGatewayClient {
         headers: {
           Authorization: `Bearer ${key}`,
           Accept: 'text/event-stream',
-          'X-Origin-Cluster': this.originCluster,
+          'X-Origin-Cluster': MAIN_HOST,
         },
         signal: this.mergeSignals(options.signal),
         redirect: 'error',
@@ -768,7 +710,7 @@ export class BotGatewayClient {
         throw new CliError(
           'BUSINESS_ERROR',
           `当前站点网关缺少智能体工厂基础对话路由（${missingRoutes.join('、')}），已中止创建`,
-          { gatewayOrigin: this.gatewayOrigin, missingRoutes, retryable: false },
+          { gatewayOrigin: BOT_GATEWAY_ORIGIN, missingRoutes, retryable: false },
         );
       }
 
@@ -836,7 +778,7 @@ export class BotGatewayClient {
         'BUSINESS_ERROR',
         `当前站点 bot-runtime 网关尚未完整部署智能体工厂运行时协议（缺少：${missing.join('、')}），已在创建前拦截以避免产生无法正常完成搭建与对话的对象`,
         {
-          gatewayOrigin: this.gatewayOrigin,
+          gatewayOrigin: BOT_GATEWAY_ORIGIN,
           missingCapabilities: missing,
           retryable: false,
         },
@@ -1424,7 +1366,7 @@ export class BotGatewayClient {
     }
 
     const MAX_SKILL_ZIP_BYTES = 35 * 1024 * 1024;
-    const url = `${this.gatewayOrigin}/bot-runtime/bots/${encodeURIComponent(botId)}/skills/${encodeURIComponent(skillKey)}/package`;
+    const url = `${BOT_GATEWAY_ORIGIN}/bot-runtime/bots/${encodeURIComponent(botId)}/skills/${encodeURIComponent(skillKey)}/package`;
     for (let attempt = 0; attempt < 2; attempt++) {
       this.assertNotCancelled();
       const key = await this.getKey(undefined, attempt > 0);
@@ -1433,7 +1375,7 @@ export class BotGatewayClient {
         headers: {
           Authorization: `Bearer ${key}`,
           Accept: 'application/zip',
-          'X-Origin-Cluster': this.originCluster,
+          'X-Origin-Cluster': MAIN_HOST,
         },
         signal: this.cancelSignal,
         redirect: 'error',

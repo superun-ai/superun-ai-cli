@@ -117,7 +117,6 @@ export function creditFailureDetails(details: Record<string, unknown>): Record<s
     sessionId = text(details.sessionId);
   const command = [
     'superun-ai',
-    ...(text(details.endpoint) ? ['--endpoint', String(details.endpoint)] : []),
     ...(text(details.locale) ? ['--locale', String(details.locale)] : []),
     'chat',
   ];

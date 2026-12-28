@@ -56,11 +56,6 @@ export async function ensurePat(options: {
           authFailure: 'CREDENTIAL_REJECTED',
           credentialSource: 'env',
         });
-      if (config.endpoint !== DEFAULT_ENDPOINT)
-        throw new CliError('AUTH_REQUIRED', '目标环境拒绝了当前 PAT，请核对 endpoint 与对应环境的凭据', {
-          authFailure: 'CREDENTIAL_REJECTED',
-          credentialSource: 'file',
-        });
       // 旧凭据先保留，只有完整网页登录成功后才原子替换。
     }
   }
@@ -102,8 +97,7 @@ export async function ensurePat(options: {
       const client = new ApiClient(loginConfig, token, undefined, signal);
       const issued = await client.call(
         '/api/uxa-center/support/PersonalAccessToken/createWithOptions',
-        // 沿用原 CLI 创建令牌的 365 天有效期。
-        { name, expireDays: 365 },
+        { name, expireDays: name === 'workbuddy' ? 30 : 365 },
         true,
       );
       const issuedToken = text(object(issued).token);

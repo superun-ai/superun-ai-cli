@@ -181,14 +181,7 @@ export async function installApp(service: AppService, taskId: string, output?: s
   } catch (error) {
     qrError = error instanceof Error ? error.message : '二维码图片生成失败';
   }
-  const base = [
-    'superun-ai',
-    '--endpoint',
-    service.runtime.client.config.endpoint,
-    '--locale',
-    service.runtime.client.config.locale,
-    'app',
-  ];
+  const base = ['superun-ai', '--locale', service.runtime.client.config.locale, 'app'];
   return {
     state: 'COMPLETED',
     stage: 'DELIVERED',

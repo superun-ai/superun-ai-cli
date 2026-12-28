@@ -1,5 +1,5 @@
 /** 本次命令的连接配置。@author xiuyu.yi */
-import { DEFAULT_ENDPOINT } from './constants.js';
+import { BOT_GATEWAY_ORIGIN, DEFAULT_ENDPOINT, MAIN_HOST } from './constants.js';
 import { CliError } from '../output/exit-codes.js';
 
 export type RuntimeConfig = {
@@ -8,15 +8,12 @@ export type RuntimeConfig = {
   timeoutMs: number;
 };
 
-/** 与 Glow 一致，按当前连接环境选择预览托管域名。 */
+/** 仅用于作品的托管地址，兼容已分发的预览脚本。 */
 export function getSuperunHostingDomain(endpoint: string): string {
   const hostname = new URL(endpoint).hostname;
-  const china =
-    ['superun.com', 'suxiaoqiang.com'].some(
-      (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
-    ) ||
-    ['superun.pre.qima-inc.com', 'localhost', '127.0.0.1', '[::1]'].includes(hostname) ||
-    hostname.startsWith('172.18.');
+  const china = [MAIN_HOST, 'suxiaoqiang.com'].some(
+    (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
+  );
   return china ? 'superun.yun' : 'superun.app';
 }
 
@@ -32,27 +29,19 @@ export function buildProjectUrl(endpoint: string, sessionId: string): string {
   return new URL(`/web/project/${encodeURIComponent(sessionId)}`, endpoint).href;
 }
 
+// 旧观察器和历史回执会显式传主站地址。拒绝其他目标，避免把测试操作误发到线上。
+function checkLegacyAddress(name: string, value: string | undefined, expected: string): void {
+  if (value !== undefined && value !== expected && value !== expected + '/') {
+    throw new CliError('INVALID_ARGUMENT', `仅支持正式服务，请移除 ${name} 或使用 ${expected}。`);
+  }
+}
+
 export function runtimeConfig(options: { endpoint?: string; locale?: string }): RuntimeConfig {
-  const endpoint = options.endpoint ?? process.env.SUPERUN_ENDPOINT ?? DEFAULT_ENDPOINT;
-  let url: URL;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    throw new CliError('INVALID_ARGUMENT', 'endpoint 必须为有效的 HTTP(S) 地址');
-  }
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (
-    (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.pathname !== '/'
-  ) {
-    throw new CliError('INVALID_ARGUMENT', 'endpoint 只接受 HTTPS 源站地址；本机开发可使用 HTTP');
-  }
+  checkLegacyAddress('--endpoint', options.endpoint, DEFAULT_ENDPOINT);
+  checkLegacyAddress('SUPERUN_ENDPOINT', process.env.SUPERUN_ENDPOINT, DEFAULT_ENDPOINT);
+  checkLegacyAddress('SUPERUN_BOT_GATEWAY_URL', process.env.SUPERUN_BOT_GATEWAY_URL, BOT_GATEWAY_ORIGIN);
   return {
-    endpoint: url.origin,
+    endpoint: DEFAULT_ENDPOINT,
     locale: options.locale ?? 'zh-CN',
     timeoutMs: 65_000,
   };
