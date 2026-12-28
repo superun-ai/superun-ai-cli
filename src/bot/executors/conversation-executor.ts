@@ -64,7 +64,17 @@ async function evaluateTurnOutcome(
     return {
       afterTarget,
       ...(!configReadbackVerified
-        ? { readbackFailedWarning: '（本轮已结束，但最新配置回读失败，请执行 target.open 核对设定版本）' }
+        ? {
+            verification: {
+              outcome: 'QUERY_RESULT',
+              evidence: {
+                state: snapshot.state,
+                replyCount: snapshot.turnAssistantReplies.length,
+                configReadbackVerified: false,
+              },
+            },
+            readbackFailedWarning: '（本轮已结束，但最新配置回读失败，请执行 target.open 核对设定版本）',
+          }
         : {}),
     };
   }
@@ -813,7 +823,11 @@ export async function executeConnectorConfirm(
       ? {
           summary: `[${beforeTarget.kind === 'group' ? '指挥官小队' : '智能体'} · ${beforeTarget.name}] 连接器授权仍在应用或待最终确认（当前状态：${observedCardStatus ?? finishStatus}，会话状态：${waited.snapshot.state}）`,
         }
-      : {}),
+      : evaluated.readbackFailedWarning
+        ? {
+            summary: `[${beforeTarget.kind === 'group' ? '指挥官小队' : '智能体'} · ${beforeTarget.name} | 设定调教模式] 授权已确认${evaluated.readbackFailedWarning}`,
+          }
+        : {}),
     verification: {
       outcome,
       ...(evaluated.verification?.configDiff ? { configDiff: evaluated.verification.configDiff } : {}),
@@ -821,6 +835,9 @@ export async function executeConnectorConfirm(
         cardId,
         status: observedCardStatus ?? finishStatus,
         connected: verifiedConnected,
+        ...(typeof evaluated.verification?.evidence?.configReadbackVerified === 'boolean'
+          ? { configReadbackVerified: evaluated.verification.evidence.configReadbackVerified }
+          : {}),
       },
     },
   });
@@ -931,6 +948,11 @@ export async function executeTurnWait(
           }
         : matchingRosterReview;
 
+    const rosterEvidence = {
+      ...(evaluated.verification?.evidence ?? {}),
+      rosterReviewCompleted: reviewCompleted,
+    };
+
     if (
       reviewCompleted &&
       waited.snapshot.state === 'COMPLETED' &&
@@ -958,6 +980,9 @@ export async function executeTurnWait(
         configDiff && configDiff.changes.length > 0
           ? `配置已保存（v${configDiff.previousVersion} -> v${configDiff.currentVersion}）：${configDiff.changes.join('；')}`
           : '指挥官分工同步已完成';
+      const statusSuffix = evaluated.readbackFailedWarning
+        ? evaluated.readbackFailedWarning
+        : '（配置已保存生效，当前仍在对话中使用，可直接继续发消息使用）';
       return finalizeTargetReceipt(ctx, {
         flowId,
         existingFlow: flowWithSetupCid,
@@ -971,18 +996,17 @@ export async function executeTurnWait(
         activeMembers: trialSnap.activeMembers,
         includeSnapshotMessages: false,
         extraMessages: reviewProjected.messages,
-        summary: `[指挥官小队 · ${evaluated.afterTarget.name} | 在对话中使用] ${diffText}（配置已保存生效，当前仍在对话中使用，可直接继续发消息使用）`,
-        ...(configDiff
+        summary: `[指挥官小队 · ${evaluated.afterTarget.name} | 在对话中使用] ${diffText}${statusSuffix}`,
+        verification: configDiff
           ? {
-              verification: {
-                outcome: 'CONFIG_SAVED',
-                configDiff,
-                ...(evaluated.verification?.evidence ? { evidence: evaluated.verification.evidence } : {}),
-              },
+              outcome: 'CONFIG_SAVED',
+              configDiff,
+              evidence: rosterEvidence,
             }
-          : evaluated.verification
-            ? { verification: evaluated.verification }
-            : {}),
+          : {
+              outcome: evaluated.verification?.outcome ?? 'QUERY_RESULT',
+              evidence: rosterEvidence,
+            },
       });
     }
 
@@ -996,17 +1020,25 @@ export async function executeTurnWait(
       activeTurn: stillRunning ? activeTurn : null,
       pendingRosterReview: nextRosterReview,
       activeMembers: waited.activeMembers,
-      ...(configDiff
+      ...(waited.snapshot.state === 'COMPLETED' && !reviewCompleted
         ? {
-            verification: {
-              outcome: 'CONFIG_SAVED',
-              configDiff,
-              ...(evaluated.verification?.evidence ? { evidence: evaluated.verification.evidence } : {}),
-            },
+            summary: `[指挥官小队 · ${evaluated.afterTarget.name} | 设定调教模式] 成员已更新，尚未收到指挥官的分工复盘结果${evaluated.readbackFailedWarning ?? ''}`,
           }
-        : evaluated.verification
-          ? { verification: evaluated.verification }
+        : evaluated.readbackFailedWarning
+          ? {
+              summary: `[指挥官小队 · ${evaluated.afterTarget.name} | 设定调教模式] 本轮续等已结束${evaluated.readbackFailedWarning}`,
+            }
           : {}),
+      verification: configDiff
+        ? {
+            outcome: 'CONFIG_SAVED',
+            configDiff,
+            evidence: rosterEvidence,
+          }
+        : {
+            outcome: evaluated.verification?.outcome ?? 'QUERY_RESULT',
+            evidence: rosterEvidence,
+          },
     });
   }
 
@@ -1019,6 +1051,11 @@ export async function executeTurnWait(
     conversationId: waited.conversationId,
     activeTurn: stillRunning ? activeTurn : null,
     activeMembers: waited.activeMembers,
+    ...(evaluated.readbackFailedWarning
+      ? {
+          summary: `[${evaluated.afterTarget.kind === 'group' ? '指挥官小队' : '智能体'} · ${evaluated.afterTarget.name} | 设定调教模式] 本轮续等已结束${evaluated.readbackFailedWarning}`,
+        }
+      : {}),
     ...(configDiff
       ? {
           verification: {

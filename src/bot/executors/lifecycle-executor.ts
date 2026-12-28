@@ -899,7 +899,12 @@ async function completeCreatedTargetOpening(
           })
           .catch(() => undefined);
       }
-      const refreshed = await ctx.adapter.loadTarget(loaded.targetId).catch(() => loaded);
+      const openingStillRunning = waited.snapshot.state === 'RUNNING' || waited.snapshot.state === 'UNKNOWN';
+      let configReadbackVerified = true;
+      const refreshed = await ctx.adapter.loadTarget(loaded.targetId).catch(() => {
+        configReadbackVerified = false;
+        return loaded;
+      });
       return finalizeTargetReceipt(ctx, {
         flowId,
         existingFlow: savedFlow,
@@ -907,12 +912,18 @@ async function completeCreatedTargetOpening(
         mode: 'setup',
         snapshot: waited.snapshot,
         conversationId: waited.conversationId ?? openingCid,
-        activeTurn:
-          waited.snapshot.state === 'RUNNING' || waited.snapshot.state === 'UNKNOWN'
-            ? savedFlow?.activeTurn
-            : null,
+        activeTurn: openingStillRunning ? savedFlow?.activeTurn : null,
         activeMembers: waited.activeMembers,
         onlyCurrentTurnMessages: false,
+        ...(!configReadbackVerified && !openingStillRunning && waited.snapshot.state !== 'FAILED'
+          ? {
+              summary: `[${loaded.kind === 'group' ? '指挥官小队' : '智能体'} · ${loaded.name} | 设定调教模式] 开场处理已结束（注意：最新配置回读失败，请执行 target.open 核对设定版本）`,
+              verification: {
+                outcome: 'QUERY_RESULT',
+                evidence: { configReadbackVerified: false },
+              },
+            }
+          : {}),
       });
     }
 
@@ -1062,7 +1073,16 @@ async function completeCreatedTargetOpening(
         .catch(() => undefined);
     }
 
-    const refreshed = await ctx.adapter.loadTarget(loaded.targetId).catch(() => loaded);
+    const createOpeningRunning = result.snapshot.state === 'RUNNING' || result.snapshot.state === 'UNKNOWN';
+    let configReadbackVerified = true;
+    const refreshed = await ctx.adapter.loadTarget(loaded.targetId).catch(() => {
+      configReadbackVerified = false;
+      return loaded;
+    });
+    const readbackSuffix =
+      !configReadbackVerified && !createOpeningRunning && result.snapshot.state !== 'FAILED'
+        ? '（注意：最新配置回读失败，请执行 target.open 核对设定版本）'
+        : '';
     return finalizeTargetReceipt(ctx, {
       flowId,
       existingFlow: savedFlow,
@@ -1070,16 +1090,21 @@ async function completeCreatedTargetOpening(
       mode: 'setup',
       snapshot: result.snapshot,
       conversationId: result.conversationId,
-      activeTurn:
-        result.snapshot.state === 'RUNNING' || result.snapshot.state === 'UNKNOWN'
-          ? savedFlow?.activeTurn
-          : null,
+      activeTurn: createOpeningRunning ? savedFlow?.activeTurn : null,
       activeMembers: result.activeMembers,
       onlyCurrentTurnMessages: false,
       summary:
         result.snapshot.state === 'WAITING_INPUT' && result.snapshot.pendingInteraction
-          ? `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」（${loaded.targetId}），请回答首轮开场问题`
-          : `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」（${loaded.targetId}）`,
+          ? `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」（${loaded.targetId}），请回答首轮开场问题${readbackSuffix}`
+          : `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」（${loaded.targetId}）${readbackSuffix}`,
+      ...(!configReadbackVerified && !createOpeningRunning && result.snapshot.state !== 'FAILED'
+        ? {
+            verification: {
+              outcome: 'QUERY_RESULT',
+              evidence: { configReadbackVerified: false },
+            },
+          }
+        : {}),
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : '初始化开场对话未完成';

@@ -1348,8 +1348,15 @@ async function runOrResumeRosterReview(
       });
     }
 
-    const settledTarget = await ctx.adapter.loadTarget(updatedTarget.targetId).catch(() => updatedTarget);
+    let configReadbackVerified = true;
+    const settledTarget = await ctx.adapter.loadTarget(updatedTarget.targetId).catch(() => {
+      configReadbackVerified = false;
+      return updatedTarget;
+    });
     const configDiff = computeBotConfigDiff(beforeTarget, settledTarget);
+    const readbackWarning = configReadbackVerified
+      ? ''
+      : '（注意：最新配置回读超时，设定变更尚未核实，请执行 target.open 核对设定版本）';
 
     // 只有指挥官真实产出回复或发出分工确认题卡/授权卡时才可标记复盘完成；FAILED / RUNNING / UNKNOWN 均保留待办（若 FAILED 清掉旧 sentMessageId 允许重发）
     const reviewCompleted =
@@ -1390,7 +1397,9 @@ async function runOrResumeRosterReview(
         activeMembers: trialView.activeMembers,
         includeSnapshotMessages: false,
         extraMessages: reviewProjected.messages,
-        summary: withInPlaceTrialSummary('trial', undefined, settledTarget, configDiff),
+        summary: configReadbackVerified
+          ? withInPlaceTrialSummary('trial', undefined, settledTarget, configDiff)
+          : `[指挥官小队 · ${settledTarget.name} | 在对话中使用] 成员已更新，最新设定尚未核实${readbackWarning}`,
         verification: {
           outcome: 'MEMBERS_UPDATED',
           ...(configDiff ? { configDiff } : {}),
@@ -1402,6 +1411,7 @@ async function runOrResumeRosterReview(
             addedNames,
             removedNames,
             rosterReviewCompleted: reviewCompleted,
+            configReadbackVerified,
           },
         },
       });
@@ -1439,6 +1449,11 @@ async function runOrResumeRosterReview(
             ],
           }
         : {}),
+      ...(!configReadbackVerified
+        ? {
+            summary: `[指挥官小队 · ${settledTarget.name} | 设定调教模式] 小队成员已更新${readbackWarning}`,
+          }
+        : {}),
       verification: {
         outcome: 'MEMBERS_UPDATED',
         ...(configDiff ? { configDiff } : {}),
@@ -1450,6 +1465,7 @@ async function runOrResumeRosterReview(
           addedNames,
           removedNames,
           rosterReviewCompleted: reviewCompleted,
+          configReadbackVerified,
         },
       },
     });
