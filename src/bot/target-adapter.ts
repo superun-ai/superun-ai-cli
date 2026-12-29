@@ -11,6 +11,7 @@ import type {
 } from '../transport/bot-gateway-client.js';
 import { BotEventProjector, waitWithSseAndFallback, type ProjectedBotSnapshot } from './message-projector.js';
 import type { BotDeliverable, BotReceiptMessage } from './contracts.js';
+import { scrubInternalTokens } from './instance/skill-renderer.js';
 import { CliError } from '../output/exit-codes.js';
 import { object, text } from '../contracts/value.js';
 
@@ -203,10 +204,11 @@ export class BotTargetAdapter {
     readonly gateway: BotGatewayClient,
   ) {}
 
-  async loadTarget(targetId: string): Promise<LoadedFactoryTarget> {
+  async loadTarget(targetId: string, options: { signal?: AbortSignal } = {}): Promise<LoadedFactoryTarget> {
+    const mgmt = options.signal ? this.management.withSignal(options.signal) : this.management;
     if (isBotId(targetId)) {
-      const bot = await this.management.getBot(targetId);
-      const name = bot.name || bot.config?.name || bot.botId;
+      const bot = await mgmt.getBot(targetId);
+      const name = scrubInternalTokens(bot.name || bot.config?.name || '') || '未命名智能体';
       const memberNames = new Map<string, string>([[bot.botId, name]]);
       return {
         kind: 'bot',
@@ -221,23 +223,24 @@ export class BotTargetAdapter {
       };
     }
     if (isGroupId(targetId)) {
-      const group = await this.management.getGroup(targetId);
+      const group = await mgmt.getGroup(targetId);
       const leaderBotId = group.leaderBotId;
       if (!leaderBotId || !isBotId(leaderBotId)) {
-        throw new CliError('BUSINESS_ERROR', `指挥官小队 ${targetId} 缺少有效的 leaderBotId`);
+        throw new CliError('BUSINESS_ERROR', '指挥官小队缺少有效的指挥官配置');
       }
       const memberIds = group.memberBotIds ?? [];
       const [leaderBot, ...memberBots] = await Promise.all([
-        this.management.getBot(leaderBotId),
-        ...memberIds.map((id) => this.management.getBot(id).catch(() => undefined)),
+        mgmt.getBot(leaderBotId),
+        ...memberIds.map((id) => mgmt.getBot(id).catch(() => undefined)),
       ]);
-      const groupName = group.name || group.groupId;
+      const groupName = scrubInternalTokens(group.name || '') || '未命名指挥官小队';
       const memberNames = new Map<string, string>([[leaderBotId, `${groupName}（指挥官）`]]);
       const members: Array<{ botId: string; name: string; description?: string }> = [];
       memberIds.forEach((id, index) => {
         const record = memberBots[index];
-        const mName = record?.name || record?.config?.name || id;
-        const mDesc = record?.description || record?.config?.description;
+        const mName = scrubInternalTokens(record?.name || record?.config?.name || '') || '成员智能体';
+        const rawDesc = record?.description || record?.config?.description;
+        const mDesc = rawDesc ? scrubInternalTokens(rawDesc) : undefined;
         memberNames.set(id, mName);
         members.push({
           botId: id,

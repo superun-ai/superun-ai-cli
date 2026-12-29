@@ -23,6 +23,7 @@ export function registerVersion(program: Command, output: OutputWriter): void {
           'auto-mode-flow-v1',
           'auto-mode-reminder-v1',
           'source-expert-tag-v1',
+          'factory-instance-skill-v1',
         ],
       }),
     );

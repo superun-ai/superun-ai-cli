@@ -126,6 +126,9 @@ superun-ai
 │   └── get <sessionId> <agentId>                                 # Verify an existing agent in the specified project without creating a runtime session
 ├── factory [targetId]                                            # Agent Factory: train single agents and multi-agent commander teams, configure capabilities, verify via trial chat, and publish templates
 │   ├── step                                                      # Execute one structured Agent Factory action and return a standard flow receipt
+│   ├── instance                                                  # Manage personal client skills generated and synced by Agent Factory
+│   │   ├── sync                                                  # Provision external hosted MCP on demand and sync the agent or commander team as a personal client skill
+│   │   └── status                                                # Check resolved host skill directory or local instance skill binding status
 │   ├── bot                                                       # Create a single agent and trigger its opening setup question
 │   │   └── create                                                # Create a single agent and wait for the opening greeting and question card
 │   ├── group                                                     # Assemble a multi-agent commander team or update team members

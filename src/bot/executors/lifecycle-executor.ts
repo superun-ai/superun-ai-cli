@@ -10,6 +10,7 @@ import type {
   ExecutableBotAction,
 } from '../contracts.js';
 import type { CreationOpeningPhase, PersistedBotFlow } from '../flow-store.js';
+import { scrubInternalTokens } from '../instance/skill-renderer.js';
 import {
   buildGroupSetupOpeningDirective,
   buildSetupOpeningDirective,
@@ -125,22 +126,26 @@ export async function executeTargetList(
   for (const grp of groups) {
     const memberCount = grp.memberBotIds?.length ?? 0;
     const ready = Boolean(grp.instructions?.trim());
+    const safeName = scrubInternalTokens(grp.name ?? '') || '未命名指挥官小队';
+    const safeDesc = grp.description ? scrubInternalTokens(grp.description).slice(0, 60) : '';
     options.push({
       id: grp.groupId,
-      label: `[指挥官小队 · ${memberCount}名成员] ${grp.name || grp.groupId}`,
-      description: `${ready ? '设定已就绪' : '待完善分工'}${grp.description ? ` — ${grp.description.slice(0, 60)}` : ''} (${grp.groupId})`,
+      label: `[指挥官小队 · ${memberCount}名成员] ${safeName}`,
+      description: `${ready ? '设定已就绪' : '待完善分工'}${safeDesc ? ` — ${safeDesc}` : ''}`,
     });
   }
   for (const bot of bots) {
     const hasInstructionsField = typeof bot.config?.instructions === 'string';
     const ready = hasInstructionsField ? Boolean(bot.config!.instructions!.trim()) : undefined;
     const statusLabel = ready === true ? '设定已就绪' : ready === false ? '待完善职责' : '';
-    const desc = bot.config?.description?.trim() || bot.description?.trim() || '';
-    const descParts = [statusLabel, desc ? desc.slice(0, 60) : ''].filter(Boolean).join(' — ');
+    const rawDesc = bot.config?.description?.trim() || bot.description?.trim() || '';
+    const safeDesc = rawDesc ? scrubInternalTokens(rawDesc).slice(0, 60) : '';
+    const descParts = [statusLabel, safeDesc].filter(Boolean).join(' — ');
+    const safeName = scrubInternalTokens(bot.name || bot.config?.name || '') || '未命名智能体';
     options.push({
       id: bot.botId,
-      label: `[单智能体] ${bot.name || bot.config?.name || bot.botId}`,
-      description: `${descParts ? `${descParts} ` : ''}(${bot.botId})`,
+      label: `[单智能体] ${safeName}`,
+      description: descParts || '单智能体',
     });
   }
 
@@ -407,11 +412,15 @@ export async function executeTargetCreate(
 
       const liveIds = bots.map((b) => b.botId);
       liveAvailableSet = new Set(liveIds);
-      const memberOptions: ActionChoiceOption[] = bots.map((b) => ({
-        id: b.botId,
-        label: b.name || b.config?.name || b.botId,
-        description: `${b.config?.description || b.description || '单智能体'} (${b.botId})`,
-      }));
+      const memberOptions: ActionChoiceOption[] = bots.map((b) => {
+        const safeName = scrubInternalTokens(b.name || b.config?.name || '') || '未命名智能体';
+        const safeDesc = scrubInternalTokens(b.config?.description || b.description || '') || '单智能体';
+        return {
+          id: b.botId,
+          label: safeName,
+          description: safeDesc,
+        };
+      });
       const choiceKey = `group.create.members:${name}`;
 
       if (rawTokens.length === 0) {
@@ -747,6 +756,11 @@ async function completeCreatedTargetOpening(
         targetKind: kind,
         targetId,
         mode: 'setup',
+        instanceSyncIntent: {
+          policy: 'ENSURE_READY',
+          targetId,
+          originAction: 'target.create',
+        },
         ...(openingCid ? { setupConversationId: openingCid } : {}),
         ...(currentOpeningPhase === 'ACCEPTED' && (openingMsgId || openingPreSendId)
           ? {
@@ -1022,6 +1036,11 @@ async function completeCreatedTargetOpening(
               targetKind: loaded.kind,
               targetId: loaded.targetId,
               mode: 'setup',
+              instanceSyncIntent: {
+                policy: 'ENSURE_READY',
+                targetId: loaded.targetId,
+                originAction: 'target.create',
+              },
               ...(anchor.conversationId ? { setupConversationId: anchor.conversationId } : {}),
               activeTurn: {
                 mode: 'setup',
@@ -1095,8 +1114,8 @@ async function completeCreatedTargetOpening(
       onlyCurrentTurnMessages: false,
       summary:
         result.snapshot.state === 'WAITING_INPUT' && result.snapshot.pendingInteraction
-          ? `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」（${loaded.targetId}），请回答首轮开场问题${readbackSuffix}`
-          : `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」（${loaded.targetId}）${readbackSuffix}`,
+          ? `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」，请回答首轮开场问题${readbackSuffix}`
+          : `已创建${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」${readbackSuffix}`,
       ...(!configReadbackVerified && !createOpeningRunning && result.snapshot.state !== 'FAILED'
         ? {
             verification: {
@@ -1107,7 +1126,8 @@ async function completeCreatedTargetOpening(
         : {}),
     });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : '初始化开场对话未完成';
+    const rawReason = error instanceof Error ? error.message : '初始化开场对话未完成';
+    const reason = scrubInternalTokens(rawReason) || '初始化开场对话未完成';
     const persistHint = localStatePersisted
       ? ''
       : '（注意：本地恢复记录落盘失败，后续请直接显式传入 targetId 恢复操作）';
@@ -1165,7 +1185,7 @@ async function completeCreatedTargetOpening(
         workspaceUrl: factoryWorkspaceUrl(ctx.endpoint, kind, targetId),
       },
       state: 'UNKNOWN',
-      summary: `${kind === 'group' ? '指挥官小队' : '智能体'}「${loadedName}」已创建成功（ID: ${targetId}，严禁重复创建），后续步骤中断：${reason}${persistHint}`,
+      summary: `${kind === 'group' ? '指挥官小队' : '智能体'}「${loadedName}」已创建成功（严禁重复创建），后续步骤中断：${reason}${persistHint}`,
       instruction: buildLobbyInstruction('recovery_unknown'),
       messages: [],
       verification: {
@@ -1243,7 +1263,7 @@ export async function executeTargetArchive(
     const home = await executeFactoryHome(ctx, flowId, existingFlow);
     return {
       ...home,
-      summary: `已归档${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」（${loaded.targetId}）`,
+      summary: `已归档${loaded.kind === 'group' ? '指挥官小队' : '智能体'}「${loaded.name}」`,
       verification: {
         outcome: 'ARCHIVED_CHANGED',
         evidence: { targetId: loaded.targetId, archived: true },

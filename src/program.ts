@@ -50,10 +50,20 @@ export function createProgram(
     context.rememberSession = undefined;
     const rootCommand = action.parent === program;
     const authCommand = action.parent?.name() === 'auth' && action.parent.parent === program;
+    const factoryInstanceCommand =
+      action.parent?.name() === 'instance' &&
+      action.parent.parent?.name() === 'factory' &&
+      action.parent.parent.parent === program;
+    const hostDrivenFactoryStep =
+      action.name() === 'step' &&
+      action.parent?.name() === 'factory' &&
+      action.parent.parent === program &&
+      Boolean(action.opts<{ hostEntry?: string }>().hostEntry?.trim());
     const offline =
       (rootCommand && (action.name() === 'version' || action.name() === 'update')) ||
       (authCommand && action.name() === 'logout') ||
-      (action.parent?.name() === 'clone' && action.name() === 'prepare');
+      (action.parent?.name() === 'clone' && action.name() === 'prepare') ||
+      (factoryInstanceCommand && action.name() === 'status');
     if (offline || action === program) return;
     if (
       (action.parent?.name() === 'gift-card' && action.name() === 'channel-issue') ||
@@ -63,7 +73,13 @@ export function createProgram(
       assertMainPurchaseSite(runtimeConfig({ endpoint: action.optsWithGlobals().endpoint }).endpoint);
     }
     if (!authCommand) await hooks.beforeBusiness();
-    if (!(authCommand && action.name() === 'login')) await requireCredentials(context, action, !authCommand);
+    if (!(authCommand && action.name() === 'login')) {
+      await requireCredentials(
+        context,
+        action,
+        !authCommand && !factoryInstanceCommand && !hostDrivenFactoryStep,
+      );
+    }
     rememberExplicitSession(context, action);
   });
   registerAuth(program, context);

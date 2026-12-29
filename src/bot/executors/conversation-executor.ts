@@ -223,6 +223,15 @@ export async function executeSendMessage(
                 ? { trialConversationId: existingFlow.trialConversationId }
                 : {}),
             activeTurn: acceptedTurn,
+            ...(mode === 'setup'
+              ? {
+                  instanceSyncIntent: {
+                    policy: 'ENSURE_READY',
+                    targetId: beforeTarget.targetId,
+                    originAction: 'setup.send',
+                  },
+                }
+              : {}),
           },
           persistedFlow ? { expectedFlowRevision: persistedFlow.flowRevision } : {},
         );
@@ -452,6 +461,14 @@ export async function executeQuestionAnswer(
         ...(pending.sourceConversationId
           ? { pendingQuestionSourceConversationId: pending.sourceConversationId }
           : {}),
+        instanceSyncIntent:
+          existingFlow?.instanceSyncIntent?.targetId === beforeTarget.targetId
+            ? existingFlow.instanceSyncIntent
+            : {
+                policy: 'SKIP',
+                targetId: beforeTarget.targetId,
+                originAction: 'question.answer',
+              },
       },
       persistedFlow ? { expectedFlowRevision: persistedFlow.flowRevision } : {},
     );
@@ -547,6 +564,14 @@ export async function executeQuestionAnswer(
                 ? { trialConversationId: existingFlow.trialConversationId }
                 : {}),
             activeTurn: acceptedTurn,
+            instanceSyncIntent:
+              existingFlow?.instanceSyncIntent?.targetId === beforeTarget.targetId
+                ? existingFlow.instanceSyncIntent
+                : {
+                    policy: 'SKIP',
+                    targetId: beforeTarget.targetId,
+                    originAction: 'question.answer',
+                  },
           },
           persistedFlow ? { expectedFlowRevision: persistedFlow.flowRevision } : {},
         );

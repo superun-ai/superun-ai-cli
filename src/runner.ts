@@ -1,9 +1,11 @@
 /** 进程生命周期与统一错误出口。@author xiuyu.yi */
+import { spawnSync } from 'node:child_process';
 import { CommanderError } from 'commander';
 import { createProgram } from './program.js';
 import { OutputWriter } from './output/writer.js';
 import { CliError } from './output/exit-codes.js';
 import { PatStore } from './auth/pat-store.js';
+import { hasProxyEnv, isFactoryTopCommand, supportsNodeEnvProxy } from './bot/instance/skill-renderer.js';
 import { versionGate } from './update/version-gate.js';
 import type { CommandContext } from './commands/shared.js';
 
@@ -19,8 +21,30 @@ export type RunnerOptions = {
   checkVersion?: typeof versionGate;
 };
 export async function runCli(argv: Array<string>, options: RunnerOptions = {}): Promise<number> {
-  const output = options.output ?? new OutputWriter(),
-    controller = new AbortController();
+  const output = options.output ?? new OutputWriter();
+  const isRealCliProcess = !options.makeRuntime && !options.output && Boolean(process.argv[1]);
+  if (isFactoryTopCommand(argv) && hasProxyEnv()) {
+    if (!supportsNodeEnvProxy()) {
+      return output.fail(
+        new CliError(
+          'PROTOCOL_ERROR',
+          `当前环境配置了 HTTP(S)_PROXY，但 Node.js ${process.version} 低于 v22.21.0，不支持原生 fetch 代理（NODE_USE_ENV_PROXY=1），请升级 Node.js 至 22.21.0+ 或 24.0.0+`,
+        ),
+      );
+    }
+    if (
+      process.env.NODE_USE_ENV_PROXY !== '1' &&
+      isRealCliProcess &&
+      process.env.SUPERUN_AI_PROXY_REENTERED !== '1'
+    ) {
+      const child = spawnSync(process.execPath, [process.argv[1]!, ...argv], {
+        stdio: 'inherit',
+        env: { ...process.env, NODE_USE_ENV_PROXY: '1', SUPERUN_AI_PROXY_REENTERED: '1' },
+      });
+      return child.status ?? 1;
+    }
+  }
+  const controller = new AbortController();
   let afterInput: (() => void) | undefined;
   const interrupt = () => {
     output.dispose();

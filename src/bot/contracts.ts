@@ -222,6 +222,46 @@ export type BotVerificationOutcome =
 
 export type FlowState = 'RUNNING' | 'WAITING_INPUT' | 'WAITING_AUTH' | 'COMPLETED' | 'FAILED' | 'UNKNOWN';
 
+export type InstanceSyncHint =
+  | {
+      action: 'NONE';
+      reason:
+        | 'UNCHANGED'
+        | 'NOT_ELIGIBLE'
+        | 'HOST_UNSUPPORTED'
+        | 'LOCAL_CONFLICT'
+        | 'MCP_NOT_ENABLED_ON_OPEN'
+        | 'EVALUATION_FAILED';
+      skillId?: string;
+      errorCode?: string;
+      message?: string;
+    }
+  | {
+      action: 'SYNC_REQUIRED';
+      operation: 'INSTALL' | 'UPDATE';
+      syncToken: string;
+      deliveryKind: 'directory' | 'export_zip';
+      explicitInstall: boolean;
+      targetBinding: {
+        botId: string;
+        mcpPath: string;
+      };
+      profile: {
+        displayName: string;
+        kind: 'bot' | 'group';
+        description?: string;
+        workInstructions?: string;
+        availableSkills: Array<{
+          name: string;
+          description?: string;
+        }>;
+        members?: Array<{
+          name: string;
+          description?: string;
+        }>;
+      };
+    };
+
 export type BotFlowReceipt = {
   flowId: string;
   target: {
@@ -260,6 +300,8 @@ export type BotFlowReceipt = {
     configDiff?: BotConfigDiff;
     evidence?: Record<string, unknown>;
   };
+  /** 传入 --host-entry 时返回的当前客户端专属实例 Skill 同步指引。 */
+  instanceSync?: InstanceSyncHint;
   actions: ExecutableBotAction[];
   error?: {
     code: string;

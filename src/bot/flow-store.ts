@@ -70,6 +70,15 @@ const pendingKbUploadSchema = z
   })
   .strict();
 
+const instanceSyncIntentSchema = z
+  .object({
+    policy: z.enum(['ENSURE_READY', 'READY_ONLY', 'SKIP']),
+    targetId: z.string().min(1),
+    originAction: z.string().min(1),
+    explicitInstall: z.boolean().optional(),
+  })
+  .strict();
+
 const flowRecordSchema = z
   .object({
     flowId: z.string().min(1),
@@ -93,6 +102,7 @@ const flowRecordSchema = z
     pendingLocalChoiceRevision: z.string().optional(),
     pendingRosterReview: pendingRosterReviewSchema.optional(),
     pendingKbUpload: pendingKbUploadSchema.optional(),
+    instanceSyncIntent: instanceSyncIntentSchema.optional(),
     updatedAt: z.string(),
   })
   .strict();
@@ -102,6 +112,7 @@ export type PendingLocalChoiceState = z.infer<typeof pendingLocalChoiceSchema>;
 export type PendingRosterReviewState = z.infer<typeof pendingRosterReviewSchema>;
 export type PendingKbUploadState = z.infer<typeof pendingKbUploadSchema>;
 export type PersistedActiveTurn = z.infer<typeof activeTurnSchema>;
+export type PersistedInstanceSyncIntent = z.infer<typeof instanceSyncIntentSchema>;
 
 export type CreationOpeningPhase = 'NOT_SENT' | 'SENDING' | 'ACCEPTED' | 'COMPLETED';
 

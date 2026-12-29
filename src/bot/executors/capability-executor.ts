@@ -15,6 +15,7 @@ import type {
   ExecutableBotAction,
 } from '../contracts.js';
 import type { PersistedActiveTurn, PersistedBotFlow } from '../flow-store.js';
+import { scrubInternalTokens } from '../instance/skill-renderer.js';
 import {
   buildGroupSetupOpeningDirective,
   commanderRoleLabel,
@@ -857,10 +858,12 @@ export async function executeGroupMembers(
   const options: ActionChoiceOption[] = candidateBots.map((b) => {
     const inTeam = currentSet.has(b.botId);
     const isRunning = runningBotIds.has(b.botId);
+    const safeName = scrubInternalTokens(b.name || b.config?.name || '') || '未命名智能体';
+    const safeDesc = scrubInternalTokens(b.config?.description || b.description || '') || '单智能体';
     return {
       id: b.botId,
-      label: `${b.name || b.config?.name || b.botId} ${inTeam ? '[当前在队]' : '[未入队]'}${isRunning ? ' (运行中不可移出)' : ''}`,
-      description: `${b.config?.description || b.description || '单智能体'} (${b.botId})`,
+      label: `${safeName} ${inTeam ? '[当前在队]' : '[未入队]'}${isRunning ? ' (运行中不可移出)' : ''}`,
+      description: safeDesc,
     };
   });
   const choiceKey = `group.members:${targetId}`;
@@ -1055,6 +1058,11 @@ export async function executeGroupMembers(
           removedIds,
           addedNames,
           removedNames,
+        },
+        instanceSyncIntent: {
+          policy: 'ENSURE_READY',
+          targetId: beforeTarget.targetId,
+          originAction: 'group.members',
         },
       },
       workingFlow ? { expectedFlowRevision: workingFlow.flowRevision } : {},
@@ -1264,6 +1272,11 @@ async function runOrResumeRosterReview(
         ? { trialConversationId: options.existingFlow.trialConversationId }
         : {}),
       pendingRosterReview: reviewState,
+      instanceSyncIntent: {
+        policy: 'ENSURE_READY',
+        targetId: updatedTarget.targetId,
+        originAction: 'group.members',
+      },
     },
     options.existingFlow ? { expectedFlowRevision: options.existingFlow.flowRevision } : {},
   );
@@ -1339,6 +1352,11 @@ async function runOrResumeRosterReview(
                 : {}),
               activeTurn: acceptedTurn,
               pendingRosterReview: reviewState,
+              instanceSyncIntent: {
+                policy: 'ENSURE_READY',
+                targetId: updatedTarget.targetId,
+                originAction: 'group.members',
+              },
             },
             { expectedFlowRevision: savedFlow.flowRevision },
           );
@@ -1791,6 +1809,11 @@ export async function executeKbUploadAndBind(
           createdNewLibrary: isNew,
           boundFiles: [...bound],
         },
+        instanceSyncIntent: {
+          policy: 'ENSURE_READY',
+          targetId: beforeTarget.targetId,
+          originAction: 'kb.upload_and_bind',
+        },
       },
       workingFlow ? { expectedFlowRevision: workingFlow.flowRevision } : {},
     );
@@ -1808,11 +1831,7 @@ export async function executeKbUploadAndBind(
     if (alreadyBoundFiles.has(spec.progressKey)) {
       continue;
     }
-    const boundEntry = await ctx.gateway.uploadKnowledgeFile(
-      libraryId,
-      spec.localPath,
-      spec.entryPath,
-    );
+    const boundEntry = await ctx.gateway.uploadKnowledgeFile(libraryId, spec.localPath, spec.entryPath);
     uploadedEntries.push(boundEntry);
     alreadyBoundFiles.add(spec.progressKey);
     await saveKbProgress(libraryId, createdNewLibrary, alreadyBoundFiles);
@@ -3085,7 +3104,10 @@ export async function executeSkillOrMemoryOrDesktopOrFiles(
       );
     }
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) {
-      throw new CliError('INVALID_ARGUMENT', '技能标识 key 仅允许包含 1-64 位字母、数字、下划线或连字符（不含点号）');
+      throw new CliError(
+        'INVALID_ARGUMENT',
+        '技能标识 key 仅允许包含 1-64 位字母、数字、下划线或连字符（不含点号）',
+      );
     }
     const saved = await ctx.gateway.uploadSkillPackage(bot.botId, {
       key,
