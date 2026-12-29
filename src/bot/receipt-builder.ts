@@ -4,6 +4,7 @@ import type { BotConversationMode, BotGatewayClient } from '../transport/bot-gat
 import type { OutputWriter } from '../output/writer.js';
 import type { ProjectedBotSnapshot } from './message-projector.js';
 import type {
+  BotActionId,
   BotConfigDiff,
   BotDeliverable,
   BotFlowReceipt,
@@ -19,7 +20,9 @@ import type {
   PendingRosterReviewState,
   PersistedActiveTurn,
   PersistedBotFlow,
+  PersistedInstanceSyncIntent,
 } from './flow-store.js';
+import { resolveActionSyncPolicy, type ProvisionPolicy } from './instance/instance-manager.js';
 import { computeQuestionRevision } from './question-mapper.js';
 import { projectWorkbenchDigest } from './digest-projector.js';
 import { buildGuidanceBlock, buildReceiptInstruction, buildStageActions } from './stage-router.js';
@@ -28,6 +31,7 @@ import { BotTargetAdapter, factoryWorkspaceUrl, type LoadedFactoryTarget } from 
 export type BotExecutionContext = {
   endpoint: string;
   locale: string;
+  userCode: string;
   management: BotManagementApi;
   gateway: BotGatewayClient;
   adapter: BotTargetAdapter;
@@ -35,6 +39,12 @@ export type BotExecutionContext = {
   output: OutputWriter;
   signal: AbortSignal;
   onToolActivity?: (activities: string[]) => void;
+  currentAction?: BotActionId;
+  currentParams?: Record<string, unknown>;
+  lastLoadedTarget?: LoadedFactoryTarget;
+  lastSavedFlow?: PersistedBotFlow;
+  lastResolvedSyncPolicy?: ProvisionPolicy;
+  lastResolvedExplicitInstall?: boolean;
 };
 
 export function createProgressHandler(
@@ -278,7 +288,40 @@ export async function finalizeTargetReceipt(
       }
     : undefined;
 
-  await ctx.flowStore.saveFlow(
+  const effectiveState =
+    options.overrideState ?? (options.pendingLocalChoice ? 'WAITING_INPUT' : snapshot.state);
+
+  const actionPolicy = ctx.currentAction
+    ? resolveActionSyncPolicy({
+        action: ctx.currentAction,
+        mode,
+        params: ctx.currentParams,
+        outcome: options.verification?.outcome,
+        hasPendingWrite: Boolean(nextRosterReview || nextKbUpload),
+        existingIntent: sameTarget ? options.existingFlow?.instanceSyncIntent : undefined,
+        targetId: target.targetId,
+      })
+    : undefined;
+
+  const keepSyncIntentPending =
+    actionPolicy !== undefined &&
+    (effectiveState === 'RUNNING' ||
+      effectiveState === 'UNKNOWN' ||
+      effectiveState === 'WAITING_INPUT' ||
+      effectiveState === 'WAITING_AUTH' ||
+      Boolean(nextRosterReview) ||
+      Boolean(nextKbUpload));
+
+  const nextInstanceSyncIntent: PersistedInstanceSyncIntent | undefined = keepSyncIntentPending
+    ? {
+        policy: actionPolicy.policy,
+        targetId: target.targetId,
+        originAction: actionPolicy.originAction,
+        ...(actionPolicy.explicitInstall ? { explicitInstall: true } : {}),
+      }
+    : undefined;
+
+  const savedFlow = await ctx.flowStore.saveFlow(
     {
       flowId: options.flowId,
       workspaceId: target.workspaceId ?? null,
@@ -310,9 +353,15 @@ export async function finalizeTargetReceipt(
         : {}),
       ...(nextRosterReview ? { pendingRosterReview: nextRosterReview } : {}),
       ...(nextKbUpload ? { pendingKbUpload: nextKbUpload } : {}),
+      ...(nextInstanceSyncIntent ? { instanceSyncIntent: nextInstanceSyncIntent } : {}),
     },
     options.existingFlow ? { expectedFlowRevision: options.existingFlow.flowRevision } : {},
   );
+
+  ctx.lastLoadedTarget = target;
+  ctx.lastSavedFlow = savedFlow;
+  ctx.lastResolvedSyncPolicy = actionPolicy?.policy;
+  ctx.lastResolvedExplicitInstall = Boolean(actionPolicy?.explicitInstall);
 
   const baseSummary =
     options.summary ?? defaultSummaryForState(target, mode, snapshot, options.verification?.configDiff);
@@ -321,8 +370,6 @@ export async function finalizeTargetReceipt(
       ? `${baseSummary}（当前暂未拉取到授权地址，可执行「重新获取授权链接」重试）`
       : baseSummary;
 
-  const effectiveState =
-    options.overrideState ?? (options.pendingLocalChoice ? 'WAITING_INPUT' : snapshot.state);
   const guidanceHeading = options.overrideActions ? '你可以继续操作：' : '接下来，你可以：';
   const guidance =
     effectiveState === 'COMPLETED' && actions.length > 0

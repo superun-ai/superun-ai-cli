@@ -8,6 +8,10 @@ import { BotGatewayClient, type BotConversationMode } from '../../transport/bot-
 import { CliError } from '../../output/exit-codes.js';
 import type { BotActionId, BotActionRequest } from '../../bot/contracts.js';
 import { createBotExecutionContext, dispatchBotStep } from '../../bot/dispatcher.js';
+import { FactoryInstanceManager } from '../../bot/instance/instance-manager.js';
+import { resolveInstanceHost } from '../../bot/instance/host-path.js';
+import { hasProxyEnv, scrubInternalTokens, supportsNodeEnvProxy } from '../../bot/instance/skill-renderer.js';
+import { BotTargetAdapter } from '../../bot/target-adapter.js';
 import { runTtyWorkbench } from '../../bot/tty-workbench.js';
 
 const ALL_BOT_ACTIONS = [
@@ -82,6 +86,29 @@ const stepRequestSchema = z
   })
   .strict();
 
+const instanceSyncRequestSchema = z
+  .object({
+    syncToken: z.string().min(1),
+    channel: z.enum(['cli', 'mcp']).optional(),
+    authMode: z.enum(['--browser', '--managed']).optional(),
+    connectorName: z.string().min(1).max(120).optional(),
+    positioning: z.string().max(200).optional(),
+    scenarios: z
+      .array(
+        z
+          .object({
+            request: z.string().min(1).max(300),
+            output: z.string().max(300).default(''),
+          })
+          .strict(),
+      )
+      .min(0)
+      .max(5)
+      .optional(),
+    waitTimeoutSeconds: z.number().int().positive().optional(),
+  })
+  .strict();
+
 function parseFactoryTargetId(value: string): string {
   if (!isFactoryTargetId(value)) {
     throw new InvalidArgumentError('目标 ID 必须以 bot_ 或 grp_ 开头且后接 32 位小写十六进制字符');
@@ -128,6 +155,12 @@ function parseBotIdListOpt(value: string): string[] {
 }
 
 async function initServices(context: CommandContext, command: Command) {
+  if (hasProxyEnv() && !supportsNodeEnvProxy()) {
+    throw new CliError(
+      'PROTOCOL_ERROR',
+      `当前环境配置了 HTTP(S)_PROXY，但 Node.js ${process.version} 低于 v22.21.0，不支持原生 fetch 代理（NODE_USE_ENV_PROXY=1），请升级 Node.js 至 22.21.0+ 或 24.0.0+`,
+    );
+  }
   const service = await runtime(context, command);
   const management = new BotManagementApi(service.client, {
     onSecretIssued: (secret) => context.output.registerSecret(secret),
@@ -145,6 +178,7 @@ async function runSingleStructuredStep(
   context: CommandContext,
   command: Command,
   req: BotActionRequest,
+  options: { hostEntry?: string } = {},
 ): Promise<void> {
   const { endpoint, locale, management, gateway } = await initServices(context, command);
   const execCtx = await createBotExecutionContext({
@@ -156,6 +190,52 @@ async function runSingleStructuredStep(
     signal: context.signal,
   });
   const receipt = await dispatchBotStep(execCtx, req);
+  if (options.hostEntry?.trim()) {
+    const explicitInstallRequested =
+      (req.action === 'target.open' && req.input?.params?.installSkill === true) ||
+      Boolean(execCtx.lastResolvedExplicitInstall);
+    try {
+      const manager = new FactoryInstanceManager(endpoint, execCtx.userCode);
+      const instanceSync = await manager.evaluateAfterStep({
+        hostEntry: options.hostEntry,
+        action: req.action,
+        explicitInstallRequested,
+        receipt,
+        savedFlow: execCtx.lastSavedFlow,
+        loadedTarget: execCtx.lastLoadedTarget,
+        resolvedPolicy: execCtx.lastResolvedSyncPolicy,
+        management,
+      });
+      receipt.instanceSync = instanceSync;
+      if (instanceSync.action === 'SYNC_REQUIRED') {
+        const syncNotice = `【自动同步客户端专属技能】本次设定已就绪（${instanceSync.operation}）：请先按 instance-skill.md 核实本机标准 superun CLI 通道（或核实已精确绑定同一目标 instanceSync.targetBinding 的 MCP 连接器；无可用通道时暂停自动同步且不调用 sync），再根据 instanceSync.profile 提炼定位 positioning 与典型场景 scenarios，显式携带 instanceSync.syncToken、channel 及对应通道参数调用 superun-ai factory instance sync --input - 完成外部接入启动与单文件 SKILL.md 安装，最后向用户汇报成果与后续引导。`;
+        receipt.instruction = receipt.instruction ? `${syncNotice}\n${receipt.instruction}` : syncNotice;
+      } else if (explicitInstallRequested && instanceSync.reason === 'HOST_UNSUPPORTED') {
+        const unsupportedNotice = `【客户端专属技能同步提示】当前运行环境未识别到支持的客户端个人技能目录，请保留业务结果并简短告知用户暂无法直接自动落盘个人技能。`;
+        receipt.instruction = receipt.instruction
+          ? `${unsupportedNotice}\n${receipt.instruction}`
+          : unsupportedNotice;
+      }
+    } catch (evalErr) {
+      // 保留已落库成功的业务操作回执，同时如实透出评估失败原因（绝不把认证失效或显式安装失败伪装成静默跳过）
+      const errorCode = evalErr instanceof CliError ? evalErr.code : 'PROTOCOL_ERROR';
+      const rawMsg = evalErr instanceof Error ? evalErr.message : '客户端专属技能同步评估未完成';
+      const message = scrubInternalTokens(rawMsg) || '客户端专属技能同步评估未完成';
+      receipt.instanceSync = {
+        action: 'NONE',
+        reason: 'EVALUATION_FAILED',
+        errorCode,
+        message,
+      };
+      if (errorCode === 'AUTH_REQUIRED' || explicitInstallRequested) {
+        const failNotice =
+          errorCode === 'AUTH_REQUIRED'
+            ? `【客户端专属技能同步未完成】平台凭据已失效（AUTH_REQUIRED），请保留本轮已完成结果并按账号连接恢复流程处理后再试。`
+            : `【客户端专属技能同步未完成】${message}；请保留本轮业务结果并如实告知用户本地技能准备失败原因。`;
+        receipt.instruction = receipt.instruction ? `${failNotice}\n${receipt.instruction}` : failNotice;
+      }
+    }
+  }
   context.output.write(receipt);
 }
 
@@ -268,9 +348,10 @@ export function registerFactory(program: Command, context: CommandContext): void
     .command('step')
     .description('执行一次智能体工厂结构化动作并返回标准流程回执（与交互式终端同源）')
     .option('--input <file>', '包含 BotActionRequest 的 JSON 文件路径，- 表示标准输入', '-')
+    .option('--host-entry <path>', '当前宿主工厂准备脚本路径（用于自动检测并同步客户端个人技能）')
     .addHelpText('after', FACTORY_STEP_HELP_FOOTER)
     .action(async (_opts: unknown, command: Command) => {
-      const { input } = command.opts<{ input: string }>();
+      const { input, hostEntry } = command.opts<{ input: string; hostEntry?: string }>();
       const raw = await readInput(input);
       const parsed = stepRequestSchema.safeParse(raw);
       if (!parsed.success) {
@@ -280,7 +361,79 @@ export function registerFactory(program: Command, context: CommandContext): void
           `无效的智能体工厂动作输入（${issue?.path.join('.') || 'root'}）：${issue?.message ?? '格式错误'}`,
         );
       }
-      await runSingleStructuredStep(context, command, parsed.data);
+      await runSingleStructuredStep(context, command, parsed.data, { hostEntry });
+    });
+
+  // 1.5 宿主专属实例 Skill 自动开通与同步命令组
+  const instanceCmd = factory
+    .command('instance')
+    .description('管理当前客户端中由智能体工厂自动生成与同步的专属个人技能');
+
+  instanceCmd
+    .command('sync')
+    .description('按需开通外部托管 MCP 并将当前智能体或指挥官小队同步安装为客户端个人技能')
+    .option(
+      '--input <file>',
+      '包含 syncToken、channel/authMode、positioning 与 scenarios 的 JSON 文件路径，- 表示标准输入',
+      '-',
+    )
+    .option('--timeout <seconds>', '单次等待外部服务就绪的上限（秒）', parsePositiveInt)
+    .action(async (_opts: unknown, command: Command) => {
+      const { input, timeout } = command.opts<{ input: string; timeout?: number }>();
+      const raw = await readInput(input);
+      const parsed = instanceSyncRequestSchema.safeParse(raw);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        throw new CliError(
+          'INVALID_ARGUMENT',
+          `无效的实例技能同步输入（${issue?.path.join('.') || 'root'}）：${issue?.message ?? '格式错误'}`,
+        );
+      }
+      const { endpoint, management, gateway } = await initServices(context, command);
+      const userCode = await management.queryCurrentUserCode();
+      const adapter = new BotTargetAdapter(management, gateway);
+      const manager = new FactoryInstanceManager(endpoint, userCode);
+      const result = await manager.syncInstance({
+        syncToken: parsed.data.syncToken,
+        channel: parsed.data.channel,
+        authMode: parsed.data.authMode,
+        connectorName: parsed.data.connectorName,
+        positioning: parsed.data.positioning,
+        scenarios: parsed.data.scenarios,
+        waitTimeoutSeconds: timeout ?? parsed.data.waitTimeoutSeconds,
+        management,
+        adapter,
+        signal: context.signal,
+      });
+      context.output.write(result);
+    });
+
+  instanceCmd
+    .command('status')
+    .description('查询当前客户端宿主技能目录识别结果或本地实例技能绑定状态')
+    .option('--host-entry <path>', '当前宿主工厂准备脚本路径')
+    .option('--target-id <id>', '单智能体（bot_...）或指挥官小队（grp_...）标识', parseFactoryTargetId)
+    .option('--sync-token <token>', '实例同步令牌（inst_...）')
+    .action(async (_opts: unknown, command: Command) => {
+      const opts = command.opts<{ hostEntry?: string; targetId?: string; syncToken?: string }>();
+      if (!opts.targetId && !opts.syncToken) {
+        const host = await resolveInstanceHost(opts.hostEntry);
+        context.output.write(
+          host
+            ? {
+                hostResolved: true,
+                host: host.host,
+                deliveryKind: host.kind,
+              }
+            : { hostResolved: false },
+        );
+        return;
+      }
+      const { endpoint, management } = await initServices(context, command);
+      const userCode = await management.queryCurrentUserCode();
+      const manager = new FactoryInstanceManager(endpoint, userCode);
+      const status = await manager.queryLocalStatus(opts);
+      context.output.write(status);
     });
 
   // 2. 对称区分项 A：单智能体创建（factory bot create）

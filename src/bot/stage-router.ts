@@ -48,7 +48,7 @@ export function buildLobbyInstruction(
     return `${NO_INTERNAL_SHELL_RULE} 使用宿主原生选择工具完整展示可选成员列表（支持多选）并携带 inputSpec.revision 提交，不代选，严禁展示完成态菜单。${PAGED_CHOICE_INSTRUCTION}`;
   }
   if (kind === 'recovery_unknown') {
-    return `${NO_INTERNAL_SHELL_RULE} 目标对象已创建成功（严禁重复创建），但后续开场或本地状态持久化中断；如实告知原因与 targetId，并按恢复动作继续等待或核对状态。`;
+    return `${NO_INTERNAL_SHELL_RULE} 目标对象已创建成功（严禁重复创建），但后续开场或本地状态持久化中断；如实告知中断原因（不要向用户裸露底层 targetId），并在内部复用 target.id 按恢复动作继续等待或核对状态。`;
   }
   const guideClause = guidanceMarkdown
     ? `\n务必原样展示以下入口引导（不得省略、合并或改名）；若宿主支持原生选择工具，汇总为一道单选收答：\n${guidanceMarkdown}`

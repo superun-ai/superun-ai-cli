@@ -52,6 +52,7 @@ export async function createBotExecutionContext(options: {
   return {
     endpoint: options.endpoint,
     locale: options.locale,
+    userCode,
     management: options.management,
     gateway: options.gateway,
     adapter,
@@ -116,6 +117,12 @@ export async function dispatchBotStep(
     : existingFlow;
 
   const mode = req.mode ?? effectiveFlow?.mode ?? initialMode;
+  ctx.currentAction = req.action;
+  ctx.currentParams = object(req.input?.params);
+  ctx.lastLoadedTarget = undefined;
+  ctx.lastSavedFlow = undefined;
+  ctx.lastResolvedSyncPolicy = undefined;
+  ctx.lastResolvedExplicitInstall = undefined;
 
   switch (req.action) {
     case 'factory.home':

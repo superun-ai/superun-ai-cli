@@ -11,6 +11,54 @@ const BOT_PREFIX = '/api/uxa-center/agent/BotManagement';
 const BILL_PREFIX = '/api/uxa-center/ecommerce/TokenBalance';
 const ACCOUNT_PREFIX = '/api/uxa-center/support/UserAccount';
 
+const EXTERNAL_MCP_STATES = new Set([
+  'NOT_CONFIGURED',
+  'WAITING_PROJECT',
+  'PROVISIONING',
+  'VERIFYING',
+  'READY',
+  'FAILED',
+  'DISABLED',
+] as const);
+
+export type BotExternalMcpState =
+  'NOT_CONFIGURED' | 'WAITING_PROJECT' | 'PROVISIONING' | 'VERIFYING' | 'READY' | 'FAILED' | 'DISABLED';
+
+export type BotExternalMcpStatus = {
+  state: BotExternalMcpState;
+  stage?: string;
+  retryable: boolean;
+  errorCode?: string;
+  mcpUrl?: string;
+};
+
+const ALLOWED_EXTERNAL_MCP_ORIGINS = new Set(['https://gateway.superun.com']);
+
+/** 严格校验外部托管 MCP 地址与目标 Bot 绑定一致，拒绝 URL 规范化绕过。 */
+export function isValidHostedMcpUrl(url: string | undefined, botId: string | undefined): url is string {
+  if (!url || !botId || !isBotId(botId)) return false;
+  if (!/^https:\/\//i.test(url) || /[\s\\?#@]/.test(url) || url.includes('..')) return false;
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.protocol !== 'https:' ||
+      !ALLOWED_EXTERNAL_MCP_ORIGINS.has(parsed.origin) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return false;
+    }
+    const rawPathStart = url.indexOf('/', 'https://'.length);
+    const rawPath = rawPathStart === -1 ? '' : url.slice(rawPathStart);
+    const expectedPath = `/bot-runtime/mcp/bots/${botId}`;
+    return rawPath === expectedPath && parsed.pathname === expectedPath;
+  } catch {
+    return false;
+  }
+}
+
 export type BotTemporaryCredential = {
   key: string;
   expiresAt: number;
@@ -846,5 +894,61 @@ export class BotManagementApi {
       };
     }
     throw new CliError('INVALID_ARGUMENT', '目标 ID 必须以 bot_ 或 grp_ 开头（后接 32 位小写十六进制字符）');
+  }
+
+  private parseExternalMcpStatus(raw: unknown, botId: string): BotExternalMcpStatus {
+    const data = object(raw);
+    const state = text(data.state) as BotExternalMcpState | undefined;
+    if (!state || !EXTERNAL_MCP_STATES.has(state)) {
+      throw new CliError('PROTOCOL_ERROR', '外部 MCP 状态返回结构无效');
+    }
+    const status: BotExternalMcpStatus = {
+      state,
+      retryable: data.retryable === true,
+    };
+    const stage = text(data.stage);
+    if (stage) status.stage = stage;
+    const errorCode = text(data.errorCode);
+    if (errorCode) status.errorCode = errorCode;
+    if (state === 'READY') {
+      const mcpUrl = text(data.mcpUrl);
+      if (!isValidHostedMcpUrl(mcpUrl, botId)) {
+        throw new CliError('PROTOCOL_ERROR', '外部 MCP 就绪回执缺少有效的绑定地址');
+      }
+      status.mcpUrl = mcpUrl;
+    }
+    return status;
+  }
+
+  /** 只读查询单智能体或小队指挥官的外部托管 MCP 开通状态。 */
+  async queryBotExternalMcpStatus(
+    botId: string,
+    options: { timeoutMs?: number } = {},
+  ): Promise<BotExternalMcpStatus> {
+    if (!isBotId(botId)) {
+      throw new CliError('INVALID_ARGUMENT', '查询外部 MCP 状态的 botId 格式无效');
+    }
+    const res = await this.client.request(
+      `${BOT_PREFIX}/queryBotExternalMcpStatus`,
+      { botId },
+      { write: false, retryRead: true, timeoutMs: options.timeoutMs },
+    );
+    return this.parseExternalMcpStatus(res.data, botId);
+  }
+
+  /** 按需首次触发外部托管 MCP 开通或重试可恢复的失败阶段。 */
+  async retryBotExternalMcp(
+    botId: string,
+    options: { timeoutMs?: number } = {},
+  ): Promise<BotExternalMcpStatus> {
+    if (!isBotId(botId)) {
+      throw new CliError('INVALID_ARGUMENT', '触发外部 MCP 开通的 botId 格式无效');
+    }
+    const res = await this.client.request(
+      `${BOT_PREFIX}/retryBotExternalMcp`,
+      { botId },
+      { write: true, retryRead: false, timeoutMs: options.timeoutMs },
+    );
+    return this.parseExternalMcpStatus(res.data, botId);
   }
 }
