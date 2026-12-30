@@ -133,10 +133,16 @@ export function projectChoices(
         item.updateTimestamp > 0
           ? item.updateTimestamp
           : undefined;
+      const rawConsumedCredit = text(item.consumedCreditStr)?.trim();
+      const consumedCreditStr =
+        rawConsumedCredit && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(rawConsumedCredit)
+          ? rawConsumedCredit
+          : undefined;
       return {
         choiceId: reply,
         messageId: text(item.messageId),
         tokenFree: typeof item.tokenFree === 'boolean' ? item.tokenFree : undefined,
+        ...(consumedCreditStr ? { consumedCreditStr } : {}),
         batchVersion: typeof entry.version === 'number' ? entry.version : undefined,
         index: item.index,
         preReplyMessageId: anchor,
