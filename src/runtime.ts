@@ -148,12 +148,17 @@ export class CreationRuntime {
     }
     return view;
   }
-  async choices(sessionId: string, anchor?: string, view?: SessionView): Promise<Array<Choice>> {
+  async choices(
+    sessionId: string,
+    anchor?: string,
+    view?: SessionView,
+    withConsumedCredits = false,
+  ): Promise<Array<Choice>> {
     const accessible = view ?? (await this.load(sessionId));
     const preReplyMessageId = anchor ?? styleBranchAnchor(accessible);
     if (!preReplyMessageId) return [];
     return projectChoices(
-      await this.query.parallel(sessionId, preReplyMessageId),
+      await this.query.parallel(sessionId, preReplyMessageId, false, withConsumedCredits),
       preReplyMessageId,
       this.client.config.endpoint,
     );
@@ -194,7 +199,14 @@ export class CreationRuntime {
     const { autoTest, codeReview } = await this.resolveChecks(view);
     const check = codeReview ?? autoTest;
     const anchor = styleTarget?.preReplyMessageId ?? styleBranchAnchor(view);
-    const choices = anchor ? await this.choices(view.session.sessionId, anchor, view) : [];
+    const choices = anchor
+      ? await this.choices(
+          view.session.sessionId,
+          anchor,
+          view,
+          Boolean(styleTarget) || !isStyleSelected(view),
+        )
+      : [];
     view = {
       ...view,
       activeSubagentWork: await this.taskProgress.hasPendingSubagentWork(view.session.sessionId),

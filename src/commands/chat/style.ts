@@ -36,7 +36,7 @@ export function registerStyle(chat: Command, context: CommandContext): void {
         view = await service.load(sessionId),
         currentAnchor = styleBranchAnchor(view),
         anchor = text(object(command.opts()).anchor) ?? currentAnchor,
-        choices = await service.choices(sessionId, anchor, view);
+        choices = await service.choices(sessionId, anchor, view, true);
       if (!object(command.opts()).anchor && String(view.extra.siteClone) === '1') {
         context.output.write({ ...(await service.stateFromView(view)), choices });
         return;

@@ -54,6 +54,7 @@ export type Choice = {
   choiceId: string;
   messageId?: string;
   tokenFree?: boolean;
+  consumedCreditStr?: string;
   batchVersion?: number;
   index: number;
   preReplyMessageId: string;

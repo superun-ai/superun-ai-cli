@@ -170,12 +170,14 @@ export class AgentQueryApi {
     sessionId: string,
     preReplyMessageId: string,
     withStartMessage = false,
+    withConsumedCredits = false,
   ): Promise<JsonObject> {
     return object(
       await this.client.call(`${PREFIX}/queryAllParallelInfos`, {
         sessionId,
         preReplyMessageId,
         withStartMessage,
+        ...(withConsumedCredits ? { withConsumedCredits: true } : {}),
       }),
     );
   }
